@@ -55,3 +55,82 @@ export const FOOD_IDS = Object.keys(FOODS);
 export const CROP_IDS = FOOD_IDS.filter((id) => FOODS[id].kind === 'crop');
 export const MEAL_IDS = FOOD_IDS.filter((id) => FOODS[id].kind === 'meal');
 export const TREAT_IDS = FOOD_IDS.filter((id) => FOODS[id].kind === 'treat');
+
+// ------------------------------------------------------------------ farm badges
+
+/** Small countdown text in m:ss form (h:mm:ss above an hour) for farm and kitchen badges. */
+export function farmTimerText(secondsLeft: number): string {
+  const sec = Math.max(0, Math.ceil(secondsLeft));
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  if (m >= 60) {
+    const h = Math.floor(m / 60);
+    return `${h}:${String(m % 60).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+export interface FarmBadgeState {
+  mode: 'growing' | 'ready';
+  /** Food id of the crop to show on the icon. */
+  cropId: string;
+  /** Short text for the badge: a timer while growing, "Ready!" or "N ready" once ripe. */
+  label: string;
+  readyCount: number;
+  plantedCount: number;
+  /** Earliest readyAt among still-growing plots (ms), or null. */
+  nextReadyAt: number | null;
+  secondsLeft: number;
+}
+
+interface FarmPlotLike {
+  cropId: string;
+  plantedAt: number;
+  readyAt: number;
+}
+
+/**
+ * Summary for the floating farm/kitchen badge and the farm card.
+ * Ready food wins over growing food; while growing, the soonest plot sets the timer.
+ */
+export function farmBadgeState(plots: readonly (FarmPlotLike | null | undefined)[], now: number): FarmBadgeState | null {
+  let planted = 0;
+  let readyCount = 0;
+  let readyCropId = '';
+  let nextReadyAt: number | null = null;
+  let nextCropId = '';
+  for (const p of plots) {
+    if (!p) continue;
+    planted++;
+    if (now >= p.readyAt) {
+      readyCount++;
+      if (!readyCropId) readyCropId = p.cropId;
+    } else if (nextReadyAt === null || p.readyAt < nextReadyAt) {
+      nextReadyAt = p.readyAt;
+      nextCropId = p.cropId;
+    }
+  }
+  if (planted === 0) return null;
+  if (readyCount > 0) {
+    return {
+      mode: 'ready',
+      cropId: readyCropId,
+      label: readyCount > 1 ? `${readyCount} ready` : 'Ready!',
+      readyCount,
+      plantedCount: planted,
+      nextReadyAt,
+      secondsLeft: 0,
+    };
+  }
+  if (nextReadyAt === null) return null;
+  const secondsLeft = Math.max(0, (nextReadyAt - now) / 1000);
+  return {
+    mode: 'growing',
+    cropId: nextCropId,
+    label: farmTimerText(secondsLeft),
+    readyCount: 0,
+    plantedCount: planted,
+    nextReadyAt,
+    secondsLeft,
+  };
+}

@@ -1,5 +1,6 @@
 import type { CreatureDef, IslandId, MusicThemeId, VoiceId } from '../core/types';
 import type { Game, OfflineSummary } from '../game/game';
+import { countUnclaimedQuests } from '../game/rules';
 import { BUILDINGS } from '../data/buildings';
 import { CREATURES, CREATURE_LIST } from '../data/creatures';
 import { ELEMENTS } from '../data/elements';
@@ -20,13 +21,18 @@ import { renderBuildPanel, renderIslandsPanel, renderMarketPanel } from './sheet
 import { renderEventsPanel, renderCirclePanel, renderSettingsPanel, renderMorePanel } from './sheet-social';
 import { midiName, renderQuestsPanel } from './sheet-quests-music';
 import { renderMusicPanel } from './music-panel';
-import { ARCHETYPE_ICONS, creatureName, elementChips, esc, fmt, fmtTime, rarityStars, rewardChips } from './helpers';
+import { creatureName, elementChips, esc, fmt, fmtTime, rarityStars, rewardChips } from './helpers';
+import { creaturePortrait, mixColor } from './characterArt';
 import { icon } from './icons';
 
 const TITLE_BG = `
   <div class="title-bg" aria-hidden="true">
-    <span class="tb-orb tb-orb-1"></span><span class="tb-orb tb-orb-2"></span><span class="tb-orb tb-orb-3"></span>
-    <span class="tb-isle tb-isle-1"></span><span class="tb-isle tb-isle-2"></span>
+    <span class="tb-aurora tb-aurora-1"></span><span class="tb-aurora tb-aurora-2"></span>
+    <span class="tb-orb tb-orb-1"></span><span class="tb-orb tb-orb-2"></span><span class="tb-orb tb-orb-3"></span><span class="tb-orb tb-orb-4"></span>
+    <span class="tb-cloud tb-cloud-1"></span><span class="tb-cloud tb-cloud-2"></span><span class="tb-cloud tb-cloud-3"></span>
+    <span class="tb-isle tb-isle-1"></span><span class="tb-isle tb-isle-2"></span><span class="tb-isle tb-isle-3"></span>
+    <span class="tb-float tb-float-1"></span><span class="tb-float tb-float-2"></span>
+    <span class="tb-glow tb-glow-1"></span><span class="tb-glow tb-glow-2"></span>
   </div>`;
 
 export class Ui {
@@ -106,14 +112,32 @@ export class Ui {
     }
     const g = this.game;
     const hasSave = g.hasSave();
+    const cast = `<div class="title-cast" aria-hidden="true">
+        <div class="tc tc-pipmoss">${creaturePortrait('pipmoss')}</div>
+        <div class="tc tc-ripplet">${creaturePortrait('ripplet')}</div>
+        <div class="tc tc-cindercub">${creaturePortrait('cindercub')}</div>
+        <div class="tc tc-thumpot">${creaturePortrait('thumpot')}</div>
+        <div class="tc tc-lumoth">${creaturePortrait('lumoth')}</div>
+      </div>
+      <div class="title-notes" aria-hidden="true">
+        <span class="tn tn-1">${icon('note')}</span><span class="tn tn-2">${icon('note')}</span>
+        <span class="tn tn-3">${icon('note')}</span><span class="tn tn-4">${icon('note')}</span>
+      </div>`;
     const html = `<div class="title-screen">
       ${TITLE_BG}
+      ${cast}
       <div class="title-left"></div>
       <div class="title-logo">
+        <div class="title-eyebrow"><span class="te-dot"></span> An original musical creature adventure</div>
         <div class="title-sun" aria-hidden="true"></div>
         <div class="title-name">HELIOS</div>
         <div class="title-sub">Medley</div>
         <div class="title-tag">Every creature has a voice. Every island has a song.</div>
+        <div class="title-stats">
+          <span class="title-stat">${icon('creatures')} ${CREATURE_LIST.length} creatures</span>
+          <span class="title-stat">${icon('island')} 10 singing islands</span>
+          <span class="title-stat">${icon('note')} 33 voices</span>
+        </div>
       </div>
       <div class="title-menu">
         ${hasSave ? `<button class="btn btn-lg" data-act="title-continue">${icon('play')} Continue your song</button>` : ''}
@@ -250,11 +274,11 @@ export class Ui {
     switch (panel) {
       case 'islands': return `${esc(ISLANDS[g.state.activeIsland].name)} · ${Object.values(g.state.islands).filter((i) => i.discovered).length}/10 islands discovered`;
       case 'creatures': return `${Object.keys(g.state.creatures).length} creatures · ${Object.keys(g.state.discovered).length}/${CREATURE_LIST.length} species discovered`;
-      case 'breed': return 'Pair two different creatures to compose a new voice';
+      case 'breed': return 'Pair any two creatures, even two of a kind, to compose a new voice';
       case 'build': return `${esc(ISLANDS[g.state.activeIsland].name)} · Conductor level ${g.state.playerLevel} · ${icon('coin')} ${fmt(g.state.resources.coins)}`;
       case 'market': return 'Eggs, food, star trades and skins';
       case 'quests': {
-        const ready = g.listActiveQuests(now).filter((q) => !q.claimed && q.progress >= q.def.target).length;
+        const ready = countUnclaimedQuests(g.listActiveQuests(now));
         return ready ? `${ready} reward${ready === 1 ? '' : 's'} ready to claim!` : 'Story, daily and weekly goals';
       }
       case 'music': {
@@ -395,14 +419,18 @@ export class Ui {
     const def = CREATURES[speciesId];
     if (!def) return '';
     const m = def.model;
-    const orbBg = `background: radial-gradient(circle at 34% 28%, rgba(255,255,255,.65), transparent 50%), linear-gradient(160deg, ${m.bodyColor} 0%, ${m.bodyColor} 45%, ${m.bellyColor} 100%); box-shadow: inset 0 0 0 4px ${m.accentColor}bb, 0 0 60px ${m.bodyColor}aa, 0 16px 30px rgba(0,0,0,.4);`;
-    const archIcon = icon(ARCHETYPE_ICONS[def.archetype] ?? 'note');
+    const skinId = this.game.state.creatures[creatureUid]?.skinId;
+    const skin = skinId ? def.skins?.find((s) => s.id === skinId) : undefined;
+    const body = skin?.bodyColor ?? m.bodyColor;
+    const accent = skin?.accentColor ?? m.accentColor;
+    const orbBg = `background: radial-gradient(circle at 34% 28%, rgba(255,255,255,.75), transparent 55%), linear-gradient(160deg, ${mixColor(body, '#fff8ec', 0.68)} 0%, ${mixColor(accent, '#efe4ff', 0.76)} 100%); box-shadow: inset 0 0 0 4px ${mixColor(accent, '#ffffff', 0.35)}dd, 0 0 60px ${mixColor(body, '#ffffff', 0.45)}aa, 0 16px 30px rgba(0,0,0,.4);`;
+    const portrait = creaturePortrait(speciesId, skinId);
     const onIsland = this.game.island().assignments[creatureUid] || false;
     void onIsland;
     return `<div class="overlay"><div class="discovery ${isNew ? '' : 'duplicate'}" role="dialog" aria-label="${esc(def.name)}">
       <div class="rays"></div>
       <span class="ribbon">${isNew ? `${icon('spark')} New Discovery! ${icon('spark')}` : `${icon('spark')} A New Friend!`}</span>
-      <div class="disc-orb" style="${orbBg}">${archIcon}</div>
+      <div class="disc-orb" style="${orbBg}">${portrait}</div>
       <div class="disc-name">${esc(def.name)}</div>
       <div class="disc-title">${esc(def.title)} · ${esc(def.species)}</div>
       <div class="row wrap" style="justify-content:center;gap:5px;margin-top:8px">${elementChips(def.elements)} ${rarityStars(def.rarity)}</div>
@@ -737,14 +765,14 @@ export class Ui {
       case 'open-creature': {
         if (!id || !g.state.creatures[id]) break;
         s.panel = 'creatures'; s.creatureDetail = id; s.creaturesTab = 'owned';
-        s.foodPickerFor = null; s.assignPickerFor = null;
+        s.foodPickerFor = null; s.assignPickerFor = null; s.voicePickerFor = null;
         g.audio.playSfx('click');
         this.lastPanelId = null;
         this.renderAll();
         break;
       }
       case 'open-species': if (id) { s.panel = 'creatures'; s.creatureDetail = `sp:${id}`; this.lastPanelId = null; this.renderAll(); } break;
-      case 'creatures-tab': s.creaturesTab = (id as 'owned' | 'journal') || 'owned'; s.creatureDetail = null; s.foodPickerFor = null; s.assignPickerFor = null; g.audio.playSfx('click'); this.renderPanel(true); break;
+      case 'creatures-tab': s.creaturesTab = (id as 'owned' | 'journal') || 'owned'; s.creatureDetail = null; s.foodPickerFor = null; s.assignPickerFor = null; s.voicePickerFor = null; g.audio.playSfx('click'); this.renderPanel(true); break;
       case 'creature-filter': s.creatureFilter = (id as UiState['creatureFilter']) || 'all'; this.renderPanel(true); break;
       case 'feed-open': s.foodPickerFor = s.foodPickerFor === id ? null : id || null; if (!s.panel && id) g.select({ type: 'creature', id }); g.audio.playSfx('click'); this.renderAll(); break;
       case 'feed': if (id && arg) { g.feedCreature(id, arg); this.renderAll(); } break;
@@ -835,7 +863,9 @@ export class Ui {
       case 'collect-habitat': if (id) { const n = g.collectHabitat(id); if (n > 0) this.showToast(`Collected ${fmt(n)} coins!`, 'good', `${icon('coin')}`); this.renderAll(); } break;
       case 'collect-generator': if (id) { g.collectGenerator(id); this.renderAll(); } break;
       case 'harvest-building': if (id) { g.harvestBuilding(id); this.renderAll(); } break;
+      case 'start-jam': g.startStageJam(); this.renderAll(); break;
       case 'plant-all': if (id && arg) { g.plantAll(id, arg); this.renderAll(); } break;
+      case 'set-job': if (id) { g.setCreatureJob(id, arg === 'farmhand' ? 'farmhand' : 'singer'); this.renderAll(); } break;
 
       // ----- islands
       case 'travel': if (id) { const ok = await g.travelTo(id as IslandId); if (ok) { s.panel = null; s.creatureDetail = null; s.foodPickerFor = null; this.renderAll(); } } break;

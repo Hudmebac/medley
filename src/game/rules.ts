@@ -8,6 +8,7 @@ import {
 import { BUILDINGS } from '../data/buildings';
 import { CREATURES } from '../data/creatures';
 import { FOODS } from '../data/foods';
+import { FARMHAND_COINS_PER_CROP, singsInChoir } from '../data/jobs';
 import { breedTimeMult, hatchTimeMult } from '../data/breeding';
 import { GRID_SIZE } from '../core/constants';
 import { footprintCells, isCellUnlocked, rotatedSize } from '../core/grid';
@@ -29,6 +30,16 @@ export function playerTitle(level: number): string {
   if (level >= 5) return 'Songkeeper';
   if (level >= 2) return 'Apprentice Composer';
   return 'Newcomer';
+}
+
+/** True for a finished quest whose reward has not been claimed yet. */
+export function isQuestUnclaimed(q: { claimed: boolean; progress: number; def: { target: number } }): boolean {
+  return !q.claimed && q.progress >= q.def.target;
+}
+
+/** Number of finished quests waiting to be claimed. */
+export function countUnclaimedQuests(quests: { claimed: boolean; progress: number; def: { target: number } }[]): number {
+  return quests.filter(isQuestUnclaimed).length;
 }
 
 // ------------------------------------------------------------------ habitats & creatures
@@ -60,6 +71,29 @@ export function bandMembers(b: PlacedBuilding, creatures: Record<string, OwnedCr
     out.push(u);
   }
   return out;
+}
+
+// ------------------------------------------------------------------ bandstand jam
+export const STAGE_JAM_PERIOD_SEC = 180;
+export const STAGE_JAM_DURATION_SEC = 30;
+
+/** First bandstand (stage building) on an island, or null. */
+export function stageBuilding(island: IslandState): PlacedBuilding | null {
+  return island.buildings.find((b) => bandSlots(BUILDINGS[b.defId]) > 0) ?? null;
+}
+
+/**
+ * Automatic jam timing for a bandstand: a jam runs for the first 30 s of every 3 min counted from when the
+ * bandstand was built (so placing one starts a jam at once). `nextAt` is always after `now`.
+ */
+export function stageJamTiming(stage: { builtAt: number }, now: number): { active: boolean; nextAt: number; endsAt: number } {
+  const periodMs = STAGE_JAM_PERIOD_SEC * 1000;
+  const durMs = STAGE_JAM_DURATION_SEC * 1000;
+  const elapsed = now - stage.builtAt;
+  if (elapsed < 0) return { active: false, nextAt: stage.builtAt, endsAt: stage.builtAt + durMs };
+  const index = Math.floor(elapsed / periodMs);
+  const start = stage.builtAt + index * periodMs;
+  return { active: now - start < durMs, nextAt: start + periodMs, endsAt: start + durMs };
 }
 
 export function totalAppeal(island: IslandState): number {
@@ -154,12 +188,12 @@ export function islandIncomePerMinute(island: IslandState, creatures: Record<str
 export const CHORUS_BONUS_PER_ROLE = 0.05;
 export const CHORUS_BONUS_MAX = 0.35;
 
-/** Number of distinct musical roles singing on the island: creatures that have a home and are not muted. */
+/** Number of distinct musical roles singing on the island: Singer creatures that have a home and are not muted. Farmhands do not count. */
 export function chorusRoles(island: IslandState, creatures: Record<string, OwnedCreature>): number {
   const roles = new Set<string>();
   for (const [uid] of Object.entries(island.assignments)) {
     const c = creatures[uid];
-    if (!c || c.muted) continue;
+    if (!c || c.muted || !singsInChoir(c)) continue;
     const role = CREATURES[c.speciesId]?.music?.role;
     if (role) roles.add(role);
   }
@@ -273,6 +307,128 @@ export function plotDurationSeconds(foodId: string): number {
 
 export function foodIngredients(foodId: string): { foodId: string; count: number }[] {
   return FOODS[foodId]?.ingredients ?? [];
+}
+
+// ------------------------------------------------------------------ character jobs
+
+/** True for farms that grow crops only (not kitchens, which cook meals). */
+export function isCropFarm(def: BuildingDef | null | undefined): boolean {
+  if (!def?.farm || def.farm.recipes.length === 0) return false;
+  return def.farm.recipes.every((rid) => FOODS[rid]?.kind === 'crop');
+}
+
+/** True for any Food building with farm plots: crop farms and kitchens. */
+export function isFoodFarm(def: BuildingDef | null | undefined): boolean {
+  return !!def?.farm && def.farm.recipes.length > 0 && def.farm.plots > 0;
+}
+
+/** True when the basket holds the ingredients for a recipe. Recipes without ingredients are always free to make. */
+export function canMakeRecipe(foodId: string, basket: Readonly<Record<string, number>>): boolean {
+  if (!FOODS[foodId]) return false;
+  const have: Record<string, number> = { ...basket };
+  for (const ing of foodIngredients(foodId)) {
+    if ((have[ing.foodId] ?? 0) < ing.count) return false;
+    have[ing.foodId] -= ing.count;
+  }
+  return true;
+}
+
+/** Bonus coins a Farmhand earns for harvesting `cropsHarvested` crops or meals. */
+export function farmhandBonusCoins(cropsHarvested: number): number {
+  return Math.max(0, Math.floor(cropsHarvested)) * FARMHAND_COINS_PER_CROP;
+}
+
+export interface FarmhandTendResult {
+  /** Ripe plots taken this tick. */
+  harvested: { plotIndex: number; cropId: string; amount: number }[];
+  /** Empty plots filled this tick: replanted crops, new sowings or meals started in a kitchen. */
+  sowed: { plotIndex: number; cropId: string }[];
+  /** Basket ingredients eaten by meals started this tick. */
+  used: Record<string, number>;
+}
+
+/**
+ * Plan one Farmhand tick for a Food building (crop farm or kitchen). Does not change the inputs.
+ * Crop farms: ripe plots are harvested, replanted with the same crop, and empty plots are sown with the crop
+ * already growing on the farm (or the farm's first recipe). Kitchens: ripe meals are collected and empty plots
+ * start the first recipe in the kitchen's list whose ingredients are in the basket (freshly harvested crops count).
+ * Returns null when there is nothing to do.
+ */
+export function farmhandTend(
+  def: BuildingDef,
+  b: { level: number; farm?: PlacedBuilding['farm'] },
+  basket: Readonly<Record<string, number>>,
+  now: number,
+  siloBonus: number,
+): FarmhandTendResult | null {
+  if (!def?.farm || !b.farm) return null;
+  type FarmPlot = NonNullable<PlacedBuilding['farm']>['plots'][number];
+  const have: Record<string, number> = { ...basket };
+  const harvested: FarmhandTendResult['harvested'] = [];
+  const sowed: FarmhandTendResult['sowed'] = [];
+  const used: Record<string, number> = {};
+  const cropFarm = isCropFarm(def);
+  let crop = cropFarm ? (b.farm.plots.find((p) => p)?.cropId ?? def.farm.recipes[0]) : '';
+  if (cropFarm && crop && !def.farm.recipes.includes(crop)) crop = def.farm.recipes[0];
+  const next: FarmPlot[] = b.farm.plots.slice();
+  for (let i = 0; i < next.length; i++) {
+    const p = next[i];
+    if (!p || now < p.readyAt) continue;
+    const amount = farmPlotYield(def, b.level, siloBonus);
+    harvested.push({ plotIndex: i, cropId: p.cropId, amount });
+    have[p.cropId] = (have[p.cropId] ?? 0) + amount;
+    next[i] = null;
+    if (cropFarm) {
+      // Replant the same crop in the plot it came from.
+      sowed.push({ plotIndex: i, cropId: p.cropId });
+      next[i] = { cropId: p.cropId, plantedAt: now, readyAt: now + plotDurationSeconds(p.cropId) * 1000 };
+    }
+  }
+  for (let i = 0; i < next.length; i++) {
+    if (next[i]) continue;
+    if (cropFarm) {
+      if (!crop) continue;
+      sowed.push({ plotIndex: i, cropId: crop });
+      next[i] = { cropId: crop, plantedAt: now, readyAt: now + plotDurationSeconds(crop) * 1000 };
+    } else {
+      for (const rid of def.farm.recipes) {
+        if (!canMakeRecipe(rid, have)) continue;
+        for (const ing of foodIngredients(rid)) {
+          have[ing.foodId] = (have[ing.foodId] ?? 0) - ing.count;
+          used[ing.foodId] = (used[ing.foodId] ?? 0) + ing.count;
+        }
+        sowed.push({ plotIndex: i, cropId: rid });
+        next[i] = { cropId: rid, plantedAt: now, readyAt: now + plotDurationSeconds(rid) * 1000 };
+        break;
+      }
+    }
+  }
+  if (harvested.length === 0 && sowed.length === 0) return null;
+  return { harvested, sowed, used };
+}
+
+/**
+ * Creature uids that can work as Farmhands on this island right now:
+ * they have the Farmhand job, a home in a habitat on the island, and are not busy breeding.
+ */
+export function farmhandsOnIsland(
+  island: IslandState,
+  creatures: Record<string, OwnedCreature>,
+  busy?: ReadonlySet<string>,
+): string[] {
+  const out: string[] = [];
+  for (const b of island.buildings) {
+    if (!BUILDINGS[b.defId]?.habitat) continue;
+    const residents = Object.entries(island.assignments)
+      .filter(([cuid, a]) => a.habitatUid === b.uid && !!creatures[cuid])
+      .sort((a, b2) => a[1].slot - b2[1].slot);
+    for (const [cuid] of residents) {
+      if (out.includes(cuid)) continue;
+      const c = creatures[cuid];
+      if (c.job === 'farmhand' && !busy?.has(cuid)) out.push(cuid);
+    }
+  }
+  return out;
 }
 
 // ------------------------------------------------------------------ evolution

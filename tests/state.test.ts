@@ -5,6 +5,8 @@ import {
 import { SAVE_KEY } from '../src/core/constants';
 import { CREATURES } from '../src/data/creatures';
 import { BUILDINGS } from '../src/data/buildings';
+import { ISLANDS } from '../src/data/islands';
+import { footprintCells, isCellUnlocked } from '../src/core/grid';
 
 function stubLocalStorage(): Map<string, string> {
   const store = new Map<string, string>();
@@ -125,6 +127,32 @@ describe('save migration', () => {
     expect(m!.activeIsland).toBe('verdant');
     expect(m!.islands.verdant.assignments['ghost_creature']).toBeUndefined();
     expect(m!.islands.verdant.assignments['c_pipmoss_start']).toBeUndefined();
+  });
+
+  it('shifts version 3 buildings onto the 14x14 grid and keeps them on unlocked land', () => {
+    const base = newPlayerState(1000);
+    const old = cloneState(base);
+    old.version = 3;
+    old.islands.verdant.buildings = [
+      { ...old.islands.verdant.buildings[0], gridX: 5, gridY: 4 },
+      { ...old.islands.verdant.buildings[1], gridX: 2, gridY: 5 },
+    ];
+    const m = migrateSave(old)!;
+    expect(m.version).toBe(4);
+    expect(m.islands.verdant.buildings.map((b) => [b.gridX, b.gridY])).toEqual([[6, 5], [3, 6]]);
+    expect(m.islands.verdant.expansions).toBe(0);
+
+    const edge = cloneState(old);
+    edge.islands.verdant.buildings.push({ uid: 'b_old_edge', defId: 'deco_lantern', gridX: 0, gridY: 0, rotation: 0, level: 1, builtAt: 0 });
+    const m2 = migrateSave(edge)!;
+    expect(m2.islands.verdant.buildings.find((b) => b.uid === 'b_old_edge')).toMatchObject({ gridX: 1, gridY: 1 });
+    expect(m2.islands.verdant.expansions).toBeGreaterThanOrEqual(1);
+    for (const b of m2.islands.verdant.buildings) {
+      const def = BUILDINGS[b.defId];
+      for (const c of footprintCells(b.gridX, b.gridY, def.w, def.h, b.rotation)) {
+        expect(isCellUnlocked(ISLANDS.verdant, m2.islands.verdant.expansions, c.x, c.y)).toBe(true);
+      }
+    }
   });
 
   it('returns null for non-objects', () => {

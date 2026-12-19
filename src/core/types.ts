@@ -257,7 +257,7 @@ export interface BreedStructureDef {
 
 export interface BreedingRecipe {
   id: string;
-  /** Parent species ids (unordered pair). */
+  /** Parent species ids. Ordered [slot A, slot B] when `ordered` is true; otherwise either slot order works. */
   parents: [string, string];
   child: string;
   /** Relative weight compared to other eligible outcomes. */
@@ -268,6 +268,8 @@ export interface BreedingRecipe {
   hidden?: boolean;
   /** Only active while this event id is running. */
   eventId?: string;
+  /** Slot order matters: slot A must be parents[0] and slot B must be parents[1]. */
+  ordered?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -322,7 +324,7 @@ export interface IslandDef {
     /** Three style presets the player can switch between on this island. */
     styles: { id: string; name: string; theme: MusicThemeId; bpmDelta: number; description: string }[];
   };
-  /** 12x12 grid: plots unlock in order. rows = unlock tier (1 = initial, 2 = after expansion 1...). */
+  /** 14x14 grid: plots unlock in order. rows = unlock tier (1 = initial, 2 = after expansion 1...). */
   land: { gridSize: number; initialCells: number; expansions: { costCoins: number; level: number; cells: number }[] };
   /** Habitat family keys allowed here (see HABITAT_GROUPS), e.g. 'grove', 'forge'. */
   habitats: string[];
@@ -461,6 +463,9 @@ export interface HatchEgg {
 // Creatures (owned instances)
 // ---------------------------------------------------------------------------
 
+/** Island job for an owned creature. Undefined = 'singer'. */
+export type CreatureJobId = 'singer' | 'farmhand';
+
 export interface OwnedCreature {
   uid: string;
   speciesId: string;
@@ -485,6 +490,8 @@ export interface OwnedCreature {
   lastCollect?: number;
   /** Discovery count bonus. */
   generation?: number;
+  /** Island job. Undefined = 'singer'. */
+  job?: CreatureJobId;
 }
 
 // ---------------------------------------------------------------------------

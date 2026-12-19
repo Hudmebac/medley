@@ -105,6 +105,45 @@
 - **Walk to the stage:** adding a creature to the Moonlit Stage band now makes it walk from its home (or plaza) spot to the stage instead of appearing on it. It follows a shortest path around building footprints to a free spot in front of the steps, climbs onto the platform, then turns to the front and performs. A slot change walks across the stage; leaving the stage still returns the creature to its home spot.
 - **Tests:** `tests/stage.test.ts` now has 16 tests (approach spot at every rotation, clear walk, walk around one building, walk past a building, walk from a wall edge); 1 new smoke check proves new band members are walking before they are on the stage, and the stage layout check waits for the walk to finish. Results: 104 unit tests (8 files), 116 play-test checks, 0 console errors.
 
+## Done in the v1.0 cycle (2026-12-19, session 31) — Windows desktop app and installer
+
+- **Play two ways:** Home, the nav and a new `download.html` page offer **Play in Browser** or **Download for Windows**. The download button is inline in the hero and choice cards, not in the bottom-right corner.
+- **Windows app:** Electron 45 shell (`desktop/main.cjs`) runs the built game offline from `app://helios/` in its own sandboxed window with WebGL 2, full screen (F11), one instance and its own save store. No browser or internet needed.
+- **Installer:** electron-builder NSIS setup (`npm run dist`) with folder choice, per-user install (no admin), Desktop and Start Menu shortcuts and run-after-finish. `Setup.exe` is copied to `public/download/` and `dist/download/` for the `download.html` link. The app icon is drawn in code.
+- **Signing support:** automatic when `CSC_LINK` + `CSC_KEY_PASSWORD` or `HELIOS_CERT_SUBJECT` is set (environment or ignored `electron-builder.env`); `forceCodeSigning` stops the build on signing errors. Steps are in the README. No certificate was bought; unsigned builds show the SmartScreen steps on the Download page.
+- **Tests:** 6 new unit tests (135 total in 12 files), hidden Electron boot check, silent install and installed-app check.
+
+## Done in the v1.0 cycle (2026-12-19, session 33) — farm card fits the window
+
+- **No scrolling for farm cards:** the selection card is now 440 px wide on desktop, can use the height between the nav bar and the top HUD, and uses an auto-fit row of plot cards so 4 plots fit in one line. On phones the card can be up to 78vh high. Ready farms show the **Harvest N ready** button inside the status pill.
+- **Shorter text:** yield line, Farmhand note/tip and kitchen note are shorter; meal ingredient info moved into the kitchen note; recipe and action buttons are slightly tighter.
+- **Checks:** base farm, 4-plot Sky Orchard (with Farmhand and Granary) and 4-plot Banquet Hall cards have no scrolling at 1440x900, 1366x768, 1280x720, 1024x640 and 390x844; only the largest kitchen scrolls (about 39 px) at 960x600. 138 / 138 unit tests, 0 tsc errors, build OK. Docs updated.
+
+## Done in the v1.0 cycle (2026-12-19, session 32) — installer hosted on GitHub Releases
+
+- **Live download link:** `download.html` now links to `https://github.com/Hudmebac/medley/releases/latest/download/Helios-Medley-Setup.exe`, the `Helios-Medley-Setup.exe` asset on the latest published release. The live Git-based Netlify site needs no large binary in the repo.
+- **Release asset:** created release `v0.9.0` on `Hudmebac/medley` with `Helios-Medley-Setup.exe` (108.1 MB; SHA-256 matches the local build). Public link checked with curl and a real browser download (0 errors).
+- **Build:** `tools/publish-installer.mjs` creates or reuses the `v<version>` release, replaces the old stable-name asset and uploads through the GitHub REST API using `GITHUB_TOKEN`/`GH_TOKEN` (also read from ignored `electron-builder.env` via `tools/env.mjs`). `npm run dist` uploads automatically when a token is set; `npm run release` uploads an existing build. No more copying into `public/download/` or `dist/download/`.
+- **Tests:** `tests/desktop.test.ts` now 8 tests (138 total in 12 files) with link, publish-flow and env-file checks.
+
+## Done in the v1.0 cycle (2026-12-19, session 34) — Moonlit Bandstand and jams
+
+- **Moonlit Bandstand:** the stage building is now an early music building (level 1, 250 coins, Build -> Extras) with floating notes.
+- **Bandstand Jam:** every 3 minutes, for 30 seconds (and at once when built, or with **Start jam now**), all creatures on the island walk to the front of the bandstand and play their own music while the backing band rests. Banner, card pill with countdown and jam note added.
+- **Checks:** 143 / 143 unit tests (5 new stage tests), 0 tsc errors, build OK; Puppeteer on built `dist/`: card, placement, toast, banner, jam pill, next-jam countdown, Start jam now, guest in front of the bandstand (not inside the footprint), mix muting on jam and restoring after. Docs updated.
+
+## Done in the v1.0 cycle (2026-12-19, session 35) — Farmhands stop singing, farm cards name their Farmhand
+
+- **Only Singers sing:** a Farmhand no longer sings in the choir, has no voice in the mix or Sounds, earns no Chorus Bonus and sits quietly on the island, with or without a farm to tend. Change back to Singer to return to the choir.
+- **Farm cards:** every crop farm card shows the Farmhand's name (or says none is set, with a hint to set one).
+- **Checks:** 145 / 145 unit tests (2 new job tests), 0 tsc errors, build OK; Puppeteer on built `dist/`: real clicks Make Farmhand / Change to Singer, voice channels and mix, Chorus Bonus +5% → +0% → +5%, farm card text, creature card, Details and Sounds notes. Docs updated.
+
+## Done in the v1.0 cycle (2026-12-19, session 36) — Farmhand covers every Food job
+
+- **Sowing and cooking:** a Farmhand sows empty crop plots (with the farm's crop), harvests and replants crops, collects ripe meals, and starts meals in empty kitchen plots when the basket has the ingredients. +1 bonus coin per harvested crop or meal.
+- **Cards:** every farm and kitchen card names its Farmhand with the full list of duties.
+- **Checks:** 149 / 149 unit tests (4 new job tests), 0 tsc errors, build OK; Puppeteer on built `dist/`: sow 3 plots, harvest 6 Sunberry (+6 coins) and replant, place a Melody Kitchen, start 2 Berry Tart, collect and start more until the crops run out, kitchen and farm card notes. Docs updated.
+
 ## Next — v1.0 "Full Chorus"
 
 1. **Listen and tune audio** on real speakers and headphones: loudness across voices and themes, timing when the tab is in the background, iOS and Android audio start.
@@ -118,7 +157,7 @@
 - **Real cloud save and accounts** behind `Game.exportSave`/`importSave` and the load/save hooks in `state.ts`. Optional sign-in. Offline first, then sync.
 - **Real social backend** for the Helios Circle: shared composer profiles, song codes that open a playable island, real leaderboards, report tools.
 - **Optional rewarded ads** (never required, never pay-to-win) as an opt-in hook for bonus food or event currency, behind age settings. All game items stay free to earn without ads.
-- **Store-ready builds**: installable app (service worker) for offline play, icons and splash screens, mobile or desktop wrappers if wanted.
+- **More store-ready builds**: browser installable app (service worker) for offline web play, macOS/Linux or Microsoft Store packages, automatic updates.
 - **More content**: more islands (12 to 15), more species per family, more hidden recipes, more event cycles per year, seasonal skins.
 - **Music upgrades**: export a saved mix to a WAV file, solo a voice from the journal, more backing themes, a shared song browser on the real backend.
 - **Translations**: move text into string tables, support right-to-left layout, add more font size steps.

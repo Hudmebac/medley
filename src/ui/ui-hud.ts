@@ -1,10 +1,11 @@
-import type { OwnedCreature, PlacedBuilding } from '../core/types';
+import type { IslandId, OwnedCreature, PlacedBuilding } from '../core/types';
 import type { Game } from '../game/game';
 import type { UiState } from './uistate';
 import { BREED_STRUCTURES, BUILDINGS } from '../data/buildings';
 import { CREATURES, ROLE_LABELS } from '../data/creatures';
 import { ELEMENTS } from '../data/elements';
-import { FOODS } from '../data/foods';
+import { FOODS, farmBadgeState, farmTimerText } from '../data/foods';
+import { FARMHAND_COINS_PER_CROP, creatureJobId, jobDef, singsInChoir } from '../data/jobs';
 import { ISLANDS } from '../data/islands';
 import * as R from '../game/rules';
 import { icon } from './icons';
@@ -51,7 +52,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   },
   {
     id: 'breed', title: 'Two voices, one song',
-    text: () => 'Tap the Cozy Breeding Nest on your island (or use the button below). Pick Pipmoss as Parent A and Thumpot as Parent B, then start breeding. Two different creatures combine their elements to compose a new voice!',
+          text: () => 'Tap the Cozy Breeding Nest on your island (or use the button below). Pick Pipmoss as Parent A and Thumpot as Parent B, then start breeding. Parent A leads the duet, so swapping A and B changes the lead child. Two of the same species can sing a Twin Song too!',
     actions: [{ label: `${icon('breed')} Open Breeding`, act: 'tut-breed' }],
     completed: (g) => g.state.stats.totalBreeds >= 1 || g.structuresOnIsland().some((b) => !!b.breed),
   },
@@ -169,10 +170,9 @@ export function renderNav(ctx: HudCtx): string {
   const { game, s } = ctx;
   const now = Date.now();
   const badges: Record<string, { n: number; gold?: boolean }> = {};
-  const questsReady = game.listActiveQuests(now).filter((q) => !q.claimed && q.progress >= q.def.target).length;
-  if (questsReady) badges.quests = { n: questsReady, gold: true };
-  const achReady = Object.values(game.state.achievements).filter((a) => !a.claimed && a.progress > 0).length;
-  if (achReady && !badges.quests) badges.quests = { n: achReady, gold: true };
+  // The Quests badge shows only finished quests whose reward is still unclaimed.
+  const unclaimedQuests = R.countUnclaimedQuests(game.listActiveQuests(now));
+  if (unclaimedQuests) badges.quests = { n: unclaimedQuests, gold: true };
   const eggsReady = game.island().buildings.reduce((n, b) => n + ((b.breed?.completedAt && now >= (b.breed.hatchAt ?? Infinity)) || (b.hatch && now >= b.hatch.readyAt) ? 1 : 0), 0);
   if (eggsReady) badges.breed = { n: eggsReady, gold: true };
   const harvestReady = game.island().buildings.reduce((n, b) => n + (b.farm ? b.farm.plots.filter((p) => p && now >= p.readyAt).length : 0), 0);
@@ -214,7 +214,17 @@ export function renderCamPad(ctx: HudCtx): string {
 export function renderPlacementBanner(ctx: HudCtx): string {
   const { game } = ctx;
   const pl = game.placement;
-  if (!pl) return '';
+  if (!pl) {
+    const jam = game.stageJam();
+    if (jam.active && jam.stage) {
+      const stageDef = BUILDINGS[jam.stage.defId];
+      return `<div class="banners"><div class="banner jam">
+        <span style="font-size:1.25em">${buildingIcon(stageDef.id)}</span>
+        <span><b>Bandstand Jam!</b> <span class="hint">All creatures are meeting at the ${esc(stageDef.name)} and playing their own music · ${jam.secondsLeft}s</span></span>
+      </div></div>`;
+    }
+    return '';
+  }
   const def = BUILDINGS[pl.defId];
   return `<div class="banners"><div class="banner ${pl.valid ? '' : 'invalid'}">
     <span style="font-size:1.25em">${buildingIcon(def.id)}</span>
@@ -269,7 +279,7 @@ function renderAssignPicker(ctx: HudCtx, creatureUid: string, habitatUid?: strin
         const homeDef = home ? BUILDINGS[home.defId] : null;
         const where = elsewhere ? 'on another stage' : homeDef ? `from ${esc(homeDef.name)}` : a ? `lives on ${esc(ISLANDS[a.islandId].name)}` : 'in your collection';
         return `<button class="food-row can" data-act="band-add" data-id="${c.uid}" data-arg="${b.uid}">
-          ${creatureOrb(c.speciesId)}<span class="grow" style="text-align:left"><b>${esc(creatureName(c))}</b><br><span class="card-sub">${esc(CREATURES[c.speciesId].name)} · Lv ${c.level} · ${where}</span></span><span>${icon('plus')}</span></button>`;
+          ${creatureOrb(c.speciesId, '', '', c.skinId)}<span class="grow" style="text-align:left"><b>${esc(creatureName(c))}</b><br><span class="card-sub">${esc(CREATURES[c.speciesId].name)} · Lv ${c.level} · ${where}</span></span><span>${icon('plus')}</span></button>`;
       }).join('')}</div>`;
     }
     if (!bdef.habitat) return '';
@@ -281,7 +291,7 @@ function renderAssignPicker(ctx: HudCtx, creatureUid: string, habitatUid?: strin
     });
     if (cands.length === 0) return `<div class="picker"><div class="card-sub">No compatible creatures are free. Compatible elements: ${bdef.habitat.elements.map((e) => `${icon(ELEMENTS[e].icon)} ${ELEMENTS[e].name}`).join(', ')}.</div></div>`;
     return `<div class="picker">${cands.map((c) => `<button class="food-row can" data-act="assign" data-id="${c.uid}" data-arg="${habitatUid}">
-      ${creatureOrb(c.speciesId)}<span class="grow" style="text-align:left"><b>${esc(creatureName(c))}</b><br><span class="card-sub">${esc(CREATURES[c.speciesId].name)} · Lv ${c.level} · ${game.assignmentOf(c.uid) ? 'moves from ' + ISLANDS[game.assignmentOf(c.uid)!.islandId].name : 'in collection'}</span></span><span>${icon('plus')}</span></button>`).join('')}</div>`;
+      ${creatureOrb(c.speciesId, '', '', c.skinId)}<span class="grow" style="text-align:left"><b>${esc(creatureName(c))}</b><br><span class="card-sub">${esc(CREATURES[c.speciesId].name)} · Lv ${c.level} · ${game.assignmentOf(c.uid) ? 'moves from ' + ISLANDS[game.assignmentOf(c.uid)!.islandId].name : 'in collection'}</span></span><span>${icon('plus')}</span></button>`).join('')}</div>`;
   }
   const c = game.state.creatures[creatureUid];
   if (!c) return '';
@@ -323,7 +333,7 @@ function renderBuildingSheet(ctx: HudCtx, b: PlacedBuilding, now: number): strin
           const c = game.state.creatures[cuid];
           if (!c) return '';
           const cdef = CREATURES[c.speciesId];
-          return `<div class="row" style="gap:8px">${creatureOrb(c.speciesId)}<div class="grow"><b>${esc(creatureName(c))}</b> <span class="card-sub">· ${stageName(c.stage)} · Lv ${c.level}</span><div class="card-sub">+${fmt(R.pendingCoins(c, def, b.level, { appealBonus: R.appealCoinBonus(R.totalAppeal(isl)), favoriteDecoration: !!(cdef.favoriteDecoration && R.islandHasBuilding(isl, cdef.favoriteDecoration)), landBonus: R.landCoinBonus(isl.expansions) }, now).rate * 60, 1)} coins/min</div></div>
+          return `<div class="row" style="gap:8px">${creatureOrb(c.speciesId, '', '', c.skinId)}<div class="grow"><b>${esc(creatureName(c))}</b> <span class="card-sub">· ${stageName(c.stage)} · Lv ${c.level}</span><div class="card-sub">+${fmt(R.pendingCoins(c, def, b.level, { appealBonus: R.appealCoinBonus(R.totalAppeal(isl)), favoriteDecoration: !!(cdef.favoriteDecoration && R.islandHasBuilding(isl, cdef.favoriteDecoration)), landBonus: R.landCoinBonus(isl.expansions) }, now).rate * 60, 1)} coins/min</div></div>
           <button class="mini-btn" data-act="open-creature" data-id="${c.uid}" title="Open ${esc(creatureName(c))}">${icon('eye')}</button></div>`;
         }).join('')}</div>`
       : `<div class="card-sub">Nobody lives here yet. Add a creature that matches this habitat's elements and it will start singing and earning coins!</div>`);
@@ -333,17 +343,26 @@ function renderBuildingSheet(ctx: HudCtx, b: PlacedBuilding, now: number): strin
     const slots = R.bandSlots(def);
     const band = R.bandMembers(b, game.state.creatures);
     const islName = ISLANDS[isl.id].name;
-    body.push(`<div class="row between wrap"><span class="card-sub">${icon('mic')} Band ${band.length}/${slots}</span><span class="card-sub">${icon('note')} Performs with the island song</span></div>`);
+    const jam = game.stageJam(now);
+    const jamMinutes = Math.round(R.STAGE_JAM_PERIOD_SEC / 60);
+    const jamHtml = jam.stage
+      ? jam.active
+        ? `<div class="farm-status ready jam">${icon('stage')}<b>Bandstand Jam!</b><span>All creatures on ${esc(islName)} are meeting here and playing their own music · ${jam.secondsLeft}s left</span></div>`
+        : `<div class="farm-status growing jam">${icon('stage')}<span>Next jam in</span><b class="farm-timer">${fmtTime(Math.max(0, (jam.nextAt - now) / 1000))}</b><button class="btn btn-sm jam-start" data-act="start-jam">${icon('note')} Start jam now</button></div>`
+      : '';
+    body.push(`<div class="row between wrap"><span class="card-sub">${icon('mic')} Band ${band.length}/${slots}</span><span class="card-sub">${icon('note')} All creatures meet here every ${jamMinutes} min</span></div>`);
+    body.push(jamHtml);
     body.push(band.length
       ? `<div class="stack" style="gap:6px">${band.map((cuid) => {
           const c = game.state.creatures[cuid];
           if (!c) return '';
           const cdef = CREATURES[c.speciesId];
-          return `<div class="row" style="gap:8px">${creatureOrb(c.speciesId)}<div class="grow"><b>${esc(creatureName(c))}</b> <span class="card-sub">· ${esc(cdef.name)} · Lv ${c.level}</span><div class="card-sub">${icon('note')} ${esc(ROLE_LABELS[cdef.music.role])} on stage</div></div>
+          return `<div class="row" style="gap:8px">${creatureOrb(c.speciesId, '', '', c.skinId)}<div class="grow"><b>${esc(creatureName(c))}</b> <span class="card-sub">· ${esc(cdef.name)} · Lv ${c.level}</span><div class="card-sub">${icon('note')} ${esc(ROLE_LABELS[cdef.music.role])} on stage</div></div>
           <button class="mini-btn" data-act="band-remove" data-id="${b.uid}" data-arg="${cuid}" title="Leave the stage" aria-label="Leave the stage">${icon('close')}</button></div>`;
         }).join('')}</div>`
-      : `<div class="card-sub">No performers yet. Add up to ${slots} creatures from your collection. They stand on the stage and play when the music is on. Band members keep their home, coins and voice.</div>`);
+      : `<div class="card-sub">No lead performers yet. Add up to ${slots} creatures to the band. Every ${jamMinutes} minutes all creatures on this island meet at the bandstand for a jam and play their own music.</div>`);
     if (def.appeal) body.push(`<div class="card-sub">${icon('spark')} Appeal +${def.appeal} — boosts coins for every creature on ${esc(islName)}.</div>`);
+    body.push(`<div class="note-box">${icon('note')} <b>Bandstand Jam:</b> every ${jamMinutes} minutes (or press <b>Start jam now</b>), all creatures on ${esc(islName)} gather around the bandstand for ${R.STAGE_JAM_DURATION_SEC} seconds. The island backing band stays quiet during a jam, so you hear only the creatures' own voices and instruments.</div>`);
     body.push(`<button class="btn btn-ghost btn-block btn-sm" data-act="assign-picker" data-id="${b.uid}">${icon('plus')} Add a performer${s.assignPickerFor === b.uid ? ' (close)' : ''}</button>`);
     if (s.assignPickerFor === b.uid) body.push(renderAssignPicker(ctx, '', b.uid));
   } else if (def.breedStructure) {
@@ -374,23 +393,46 @@ function renderBuildingSheet(ctx: HudCtx, b: PlacedBuilding, now: number): strin
   } else if (def.farm && b.farm) {
     const silo = R.siloYieldBonus(isl);
     const plots = b.farm.plots;
-    const readyCount = plots.filter((p) => p && now >= p.readyAt).length;
-    if (readyCount > 0) quick = `<button class="btn btn-sm" data-act="harvest-building" data-id="${b.uid}">${icon('basket')} Harvest ${readyCount} ready</button>`;
-    body.push(`<div class="grid-3" style="gap:6px">${plots.map((p, i) => {
-      if (!p) return `<div class="card center" style="padding:8px 4px;background:rgba(255,255,255,.04)"><div style="font-size:1.3em;opacity:.5">${icon('sprout')}</div><div class="card-sub">Empty plot</div></div>`;
+    const badge = farmBadgeState(plots, now);
+    const readyCount = badge?.readyCount ?? 0;
+    const nextTimer = badge?.mode === 'ready' && badge.nextReadyAt !== null ? `next in ${farmTimerText((badge.nextReadyAt - now) / 1000)}` : '';
+    const harvestBtn = readyCount > 0 ? `<button class="btn btn-sm farm-harvest" data-act="harvest-building" data-id="${b.uid}">${icon('basket')} Harvest ${readyCount} ready</button>` : '';
+    const statusHtml = badge
+      ? badge.mode === 'ready'
+        ? `<div class="farm-status ready">${icon('basket')}<b>${esc(badge.label)}</b>${nextTimer ? `<span class="muted">· ${nextTimer}</span>` : ''}${harvestBtn}</div>`
+        : `<div class="farm-status growing">${icon(FOODS[badge.cropId].icon)}<span>Next food in</span><b class="farm-timer">${esc(badge.label)}</b>${badge.plantedCount > 1 ? `<span class="muted">· ${badge.plantedCount} plots</span>` : ''}</div>`
+      : '';
+    body.push(`${statusHtml}<div class="farm-plots" style="gap:6px">${plots.map((p) => {
+      if (!p) return `<div class="card center plot-card empty"><div class="plot-ico"><span style="opacity:.5">${icon('sprout')}</span></div><div class="card-sub">Empty plot</div></div>`;
       const f = FOODS[p.cropId];
       const ready = now >= p.readyAt;
       const pct = Math.min(100, ((now - p.plantedAt) / Math.max(1, p.readyAt - p.plantedAt)) * 100);
-      return `<div class="card center" style="padding:8px 4px;${ready ? 'box-shadow:inset 0 0 0 2px var(--mint)' : ''}"><div style="font-size:1.3em">${icon(f.icon)}</div><div class="card-sub">${ready ? 'Ready!' : fmtTime((p.readyAt - now) / 1000)}</div>${bar(pct, ready ? '' : 'gold')}</div>`;
+      return `<div class="card center plot-card ${ready ? 'ready' : 'growing'}"><div class="plot-ico">${icon(f.icon)}</div><div class="plot-time">${ready ? `${icon('check')} Ready!` : farmTimerText((p.readyAt - now) / 1000)}</div>${bar(pct, ready ? '' : 'gold')}</div>`;
     }).join('')}</div>`);
-    body.push(`<div class="card-sub">Yield per plot: ×${R.farmPlotYield(def, b.level, silo)}${silo > 0 ? ` (includes +${Math.round(silo * 100)}% Granary bonus)` : ''}. Meals use ingredients from your basket when planted.</div>`);
-    body.push(`<div class="row wrap" style="gap:6px">${def.farm.recipes.map((rid) => {
+    body.push(`<div class="card-sub">Yield per plot: ×${R.farmPlotYield(def, b.level, silo)}${silo > 0 ? ` (includes +${Math.round(silo * 100)}% Granary bonus)` : ''}.</div>`);
+    if (R.isFoodFarm(def)) {
+      // Every farm and kitchen names its Farmhand (or says that none is set), so the player always knows who works it.
+      const hands = game.farmhandsOnIsland(isl.id, true);
+      if (hands.length) {
+        const busyNow = game.busyCreatureUids();
+        body.push(`<div class="note-box">${icon('sprout')} <b>Farmhand${hands.length > 1 ? 's' : ''}:</b> ${hands.map((h) => esc(creatureName(h))).join(', ')} — sows empty plots, harvests and replants crops, and cooks meals (+${FARMHAND_COINS_PER_CROP} coin per crop or meal) while the game is open.${hands.some((h) => busyNow.has(h.uid)) ? ' One is on a breeding break.' : ''}</div>`);
+      } else {
+        const away: string[] = [];
+        for (const id of Object.keys(game.state.islands)) {
+          const otherId = id as IslandId;
+          if (otherId === isl.id || !game.state.islands[otherId].discovered) continue;
+          for (const h of game.farmhandsOnIsland(otherId, true)) away.push(`${creatureName(h)} (${ISLANDS[otherId].name})`);
+        }
+        body.push(`<div class="note-box">${icon('sprout')} <b>Farmhand:</b> none on ${esc(ISLANDS[isl.id].name)} yet. Give a resident the Farmhand job in Details (they need a home here) to sow, harvest and cook.${away.length ? ` Farmhand elsewhere: ${esc(away.join(', '))}.` : ''}</div>`);
+      }
+    }
+    body.push(`<div class="row wrap farm-recipes" style="gap:6px">${def.farm.recipes.map((rid) => {
       const f = FOODS[rid];
       const can = game.canPlantRecipe(rid);
       const ing = f.ingredients?.map((x) => `${x.count} ${icon(FOODS[x.foodId].icon)}`).join(' + ');
       return `<button class="btn btn-ghost btn-sm" data-act="plant-all" data-id="${b.uid}" data-arg="${rid}" ${can ? '' : 'disabled'} title="${esc(f.name)}">${icon(f.icon)} Plant ${esc(f.name)}${ing ? ` (${ing})` : ''}</button>`;
     }).join('')}</div>`);
-    if (def.category === 'food' && def.farm.recipes.every((r) => FOODS[r].kind === 'meal')) body.push(`<div class="note-box" style="margin-top:4px">${icon('pot')} Kitchen: plant a meal to start cooking. It finishes on its own — then harvest it. Meals give far more XP than raw crops.</div>`);
+    if (def.category === 'food' && def.farm.recipes.every((r) => FOODS[r].kind === 'meal')) body.push(`<div class="note-box">${icon('pot')} Kitchen: meals cook on their own from basket ingredients and give far more XP than raw crops.</div>`);
   } else if (def.generator && b.gen) {
     const stored = R.generatorStored(b, now);
     const cap = R.generatorCapacity(def, b.level);
@@ -446,13 +488,16 @@ export function renderSelectionSheet(ctx: HudCtx): string {
     const need = R.xpForNextCreature(def, c.level);
     const a = game.assignmentOf(c.uid);
     const busy = game.busyCreatureUids().has(c.uid);
+    const jobId = creatureJobId(c);
+    const job = jobDef(jobId);
+    const singing = singsInChoir(c);
     return `<div class="sheet" role="dialog" aria-label="${esc(creatureName(c))}">
       <div class="sheet-head">
-        ${creatureOrb(c.speciesId, 'lg')}
+        ${creatureOrb(c.speciesId, 'lg', '', c.skinId)}
         <div class="grow">
           <div class="sheet-title">${esc(creatureName(c))} ${c.favorite ? '<span style="color:var(--gold)">★</span>' : ''}</div>
           <div class="sheet-sub">${esc(def.name)} · Lv ${c.level} · ${stageName(c.stage)} · ${rarityStars(def.rarity)}</div>
-          <div class="row wrap" style="gap:4px;margin-top:5px">${elementChips(def.elements)}</div>
+          <div class="row wrap" style="gap:4px;margin-top:5px">${elementChips(def.elements)}<span class="chip">${icon(job.icon)} ${esc(job.name)}</span></div>
         </div>
         <button class="icon-btn" data-act="deselect" aria-label="Close">${icon('close')}</button>
       </div>
@@ -461,12 +506,14 @@ export function renderSelectionSheet(ctx: HudCtx): string {
         ${barRow('Happiness', Math.round(c.happiness), 100, c.happiness < 30 ? 'low' : 'pink')}
         ${barRow('Fullness', Math.round(c.hunger), 100, c.hunger < 25 ? 'low' : 'gold')}
         <div class="card-sub">${busy ? `${icon('breed')} Busy breeding…` : a ? `${icon('home')} At home on ${esc(ISLANDS[a.islandId].name)}${a.islandId !== game.state.activeIsland ? ' (another island)' : ''}` : `${icon('crate')} In your collection — not on stage yet.`} ${c.hunger < 25 ? ` · ${icon('creatures')} Very hungry!` : ''}${c.muted ? ` · ${icon('mute')} Muted` : ''}</div>
+        <div class="card-sub">${jobId === 'farmhand' ? `${icon('sprout')} Farmhand${a ? ` on ${esc(ISLANDS[a.islandId].name)}` : ' — needs a home'}${busy ? ' · breeding break' : ''} · does not sing · +${FARMHAND_COINS_PER_CROP} coin per crop or meal` : `${icon('mic')} Singer — sings with the island choir`}</div>
       </div>
       <div class="sheet-actions">
         <button class="btn btn-sm" data-act="feed-open" data-id="${c.uid}">${s.foodPickerFor === c.uid ? `${icon('close')} Close food` : `${icon('basket')} Feed · ${icon('basket')} ${Object.values(game.state.foods).reduce((x, y) => x + y, 0)}`}</button>
-        <button class="btn ${c.muted ? '' : 'btn-ghost'} btn-sm" data-act="toggle-mute" data-id="cr_${c.uid}">${c.muted ? `${icon('mute')} Voice off — turn on` : `${icon('wave')} Voice on — mute`}</button>
-        <button class="btn ${game.soloChannel === `cr_${c.uid}` ? '' : 'btn-ghost'} btn-sm" data-act="toggle-solo" data-id="cr_${c.uid}" ${a && a.islandId === game.state.activeIsland ? '' : 'disabled'}>${game.soloChannel === `cr_${c.uid}` ? `${icon('wave')} Solo on — stop` : `${icon('wave')} Solo this voice`}</button>
+        <button class="btn ${c.muted ? '' : 'btn-ghost'} btn-sm" data-act="toggle-mute" data-id="cr_${c.uid}" ${singing ? '' : 'disabled'} title="${singing ? 'Mute or unmute this voice' : 'Farmhand — not in the choir'}">${singing ? (c.muted ? `${icon('mute')} Voice off — turn on` : `${icon('wave')} Voice on — mute`) : `${icon('mute')} Not singing (Farmhand)`}</button>
+        <button class="btn ${game.soloChannel === `cr_${c.uid}` ? '' : 'btn-ghost'} btn-sm" data-act="toggle-solo" data-id="cr_${c.uid}" ${a && a.islandId === game.state.activeIsland && singing ? '' : 'disabled'} title="${singing ? 'Solo this voice' : 'Farmhand — change to Singer to sing'}">${game.soloChannel === `cr_${c.uid}` ? `${icon('wave')} Solo on — stop` : `${icon('wave')} Solo this voice`}</button>
         <button class="btn btn-ghost btn-sm" data-act="pet" data-id="${c.uid}">${icon('heart')} Pet</button>
+        <button class="btn btn-ghost btn-sm" data-act="set-job" data-id="${c.uid}" data-arg="${jobId === 'farmhand' ? 'singer' : 'farmhand'}">${icon(jobId === 'farmhand' ? 'mic' : 'sprout')} ${jobId === 'farmhand' ? 'Change to Singer' : 'Make Farmhand'}</button>
         <button class="btn btn-ghost btn-sm" data-act="open-creature" data-id="${c.uid}">${icon('copy')} Details</button>
       </div>
       ${s.foodPickerFor === c.uid ? renderFoodPicker(ctx, c) : ''}

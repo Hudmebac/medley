@@ -4,12 +4,12 @@ import { BUILDINGS } from '../src/data/buildings';
 import { migrateSave, newPlayerState } from '../src/game/state';
 import { blockCenter } from '../src/render/util';
 import {
-  CREATURE_PAD, findWalkPath, footprintRect, insideRect, isBlocked, pushOut, stageApproach, stageSpot, STAGE_PLATFORM_Y, STAGE_SLOTS,
+  CREATURE_PAD, findWalkPath, footprintRect, insideRect, isBlocked, jamSpot, pushOut, stageApproach, stageSpot, STAGE_PLATFORM_Y, STAGE_SLOTS,
 } from '../src/render/collision';
 import type { PlacedBuilding } from '../src/core/types';
 
 describe('stage band', () => {
-  it('the Moonlit Stage holds a band of 3 and other buildings are not stages', () => {
+  it('the Moonlit Bandstand holds a band of 3 and other buildings are not stages', () => {
     expect(R.bandSlots(BUILDINGS.deco_stage)).toBe(3);
     expect(R.bandSlots(BUILDINGS.hab_grove)).toBe(0);
     expect(R.bandSlots(null)).toBe(0);
@@ -181,5 +181,60 @@ describe('building footprints', () => {
       expect(p.moved).toBe(true);
       expect(isBlocked([a, b], p.x, p.z)).toBe(false);
     }
+  });
+});
+
+describe('bandstand jam', () => {
+  it('the Moonlit Bandstand is an early music building', () => {
+    const d = BUILDINGS.deco_stage;
+    expect(d.name).toBe('Moonlit Bandstand');
+    expect(d.category).toBe('musical');
+    expect(d.unlockLevel).toBe(1);
+    expect(d.costCoins).toBe(250);
+    expect(R.bandSlots(d)).toBe(3);
+  });
+
+  it('stageBuilding finds the first bandstand on an island', () => {
+    const s = newPlayerState(0);
+    expect(R.stageBuilding(s.islands.verdant)).toBeNull();
+    const stage: PlacedBuilding = { uid: 'b_stage', defId: 'deco_stage', gridX: 4, gridY: 4, rotation: 0, level: 1, builtAt: 5000 };
+    s.islands.verdant.buildings.push(stage);
+    expect(R.stageBuilding(s.islands.verdant)?.uid).toBe('b_stage');
+  });
+
+  it('a jam runs for 30 s at the start of every 3 min counted from the build time', () => {
+    const builtAt = 1_000_000;
+    expect(R.STAGE_JAM_PERIOD_SEC).toBe(180);
+    expect(R.STAGE_JAM_DURATION_SEC).toBe(30);
+    expect(R.stageJamTiming({ builtAt }, builtAt)).toEqual({ active: true, nextAt: builtAt + 180_000, endsAt: builtAt + 30_000 });
+    expect(R.stageJamTiming({ builtAt }, builtAt + 29_999).active).toBe(true);
+    expect(R.stageJamTiming({ builtAt }, builtAt + 30_000)).toEqual({ active: false, nextAt: builtAt + 180_000, endsAt: builtAt + 30_000 });
+    expect(R.stageJamTiming({ builtAt }, builtAt + 179_999).active).toBe(false);
+    expect(R.stageJamTiming({ builtAt }, builtAt + 180_000)).toEqual({ active: true, nextAt: builtAt + 360_000, endsAt: builtAt + 210_000 });
+    expect(R.stageJamTiming({ builtAt }, builtAt - 5000)).toEqual({ active: false, nextAt: builtAt, endsAt: builtAt + 30_000 });
+  });
+
+  it('jam guests stand in front of the bandstand, outside its footprint, facing it, at every rotation', () => {
+    const c = blockCenter(2, 3, 3, 3);
+    const fp = footprintRect('stage', c.x, c.z, 3, 3);
+    const halfDepth = 3;
+    for (let rot = 0; rot < 4; rot++) {
+      const th = -rot * Math.PI * 0.5;
+      const frontX = Math.sin(th);
+      const frontZ = Math.cos(th);
+      for (let slot = 0; slot < 12; slot++) {
+        const p = jamSpot(c.x, c.z, rot, halfDepth, slot);
+        expect(isBlocked([fp], p.x, p.z, CREATURE_PAD)).toBe(false);
+        expect((p.x - c.x) * frontX + (p.z - c.z) * frontZ).toBeGreaterThan(halfDepth + CREATURE_PAD);
+        expect(Math.sin(p.facing) * (c.x - p.x) + Math.cos(p.facing) * (c.z - p.z)).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('back jam rows stand further from the bandstand than the front row', () => {
+    const c = blockCenter(2, 3, 3, 3);
+    const near = jamSpot(c.x, c.z, 0, 3, 2);
+    const far = jamSpot(c.x, c.z, 0, 3, 8);
+    expect(Math.hypot(far.x - c.x, far.z - c.z)).toBeGreaterThan(Math.hypot(near.x - c.x, near.z - c.z));
   });
 });

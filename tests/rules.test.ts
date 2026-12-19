@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import * as R from '../src/game/rules';
 import { CREATURES, CREATURE_LIST } from '../src/data/creatures';
 import { BUILDINGS } from '../src/data/buildings';
-import { FOODS } from '../src/data/foods';
+import { FOODS, farmBadgeState, farmTimerText } from '../src/data/foods';
 import { ISLANDS } from '../src/data/islands';
-import { OFFLINE_CAP_SECONDS } from '../src/core/constants';
-import { nextExpansionCells } from '../src/core/grid';
+import { GRID_SIZE, OFFLINE_CAP_SECONDS } from '../src/core/constants';
+import { cellOrder, isCellUnlocked, nextExpansionCells, totalUnlockedCells } from '../src/core/grid';
 import { newPlayerState } from '../src/game/state';
 import type { OwnedCreature, PlacedBuilding } from '../src/core/types';
 
@@ -148,6 +148,29 @@ describe('coins & generators', () => {
     expect(R.farmPlotYield(farm, 1, 0.5)).toBeGreaterThanOrEqual(y1);
     expect(R.plotDurationSeconds('sunberry')).toBeGreaterThan(0);
   });
+
+  it('farm badge shows the next food countdown and a ready state with crop icons', () => {
+    expect(farmBadgeState([null, null], 1000)).toBeNull();
+    const growing = farmBadgeState([
+      { cropId: 'sunberry', plantedAt: 0, readyAt: 31_000 },
+      { cropId: 'glowcorn', plantedAt: 0, readyAt: 61_000 },
+    ], 7000);
+    expect(growing).toMatchObject({ mode: 'growing', cropId: 'sunberry', label: '0:24', readyCount: 0, plantedCount: 2, nextReadyAt: 31_000 });
+    const ready = farmBadgeState([
+      { cropId: 'sunberry', plantedAt: 0, readyAt: 31_000 },
+      { cropId: 'glowcorn', plantedAt: 0, readyAt: 91_000 },
+    ], 31_000);
+    expect(ready).toMatchObject({ mode: 'ready', cropId: 'sunberry', label: 'Ready!', readyCount: 1, plantedCount: 2, nextReadyAt: 91_000 });
+    const two = farmBadgeState([
+      { cropId: 'glowcorn', plantedAt: 0, readyAt: 1000 },
+      { cropId: 'sunberry', plantedAt: 0, readyAt: 2000 },
+    ], 5000);
+    expect(two).toMatchObject({ mode: 'ready', cropId: 'glowcorn', label: '2 ready', readyCount: 2 });
+    expect(farmTimerText(24)).toBe('0:24');
+    expect(farmTimerText(65)).toBe('1:05');
+    expect(farmTimerText(3600)).toBe('1:00:00');
+    expect(farmTimerText(-5)).toBe('0:00');
+  });
 });
 
 describe('evolution', () => {
@@ -174,7 +197,7 @@ describe('placement', () => {
     expect(nest).toBeTruthy();
     const free = R.validatePlacement(islandDef, island, nest, 7, 7, 0);
     expect(free.ok).toBe(true);
-    const occupied = R.validatePlacement(islandDef, island, nest, 5, 4, 0); // starter grove sits here
+    const occupied = R.validatePlacement(islandDef, island, nest, 6, 5, 0); // starter grove sits here
     expect(occupied.ok).toBe(false);
     expect(occupied.reason).toMatch(/already/i);
     const outside = R.validatePlacement(islandDef, island, nest, -1, 0, 0);
@@ -198,11 +221,44 @@ describe('placement', () => {
     expect(R.validatePlacement(islandDef, island, bed, 0, 0, 0).ok).toBe(true);
   });
 
+  it('each expansion opens a large 33-cell corner plot on a 14x14 grid', () => {
+    const islandDef = ISLANDS.verdant;
+    const order = cellOrder();
+    expect(order.length).toBe(GRID_SIZE * GRID_SIZE);
+    expect(new Set(order.map((c) => `${c.x},${c.y}`)).size).toBe(GRID_SIZE * GRID_SIZE);
+    expect(totalUnlockedCells(islandDef, 0)).toBe(64);
+    expect(islandDef.land.expansions.map((e) => e.cells)).toEqual([33, 33, 33, 33]);
+    for (let n = 0; n < 4; n++) {
+      const cells = nextExpansionCells(islandDef, n);
+      expect(cells.length).toBe(33);
+      expect(cells.every((c) => !isCellUnlocked(islandDef, n, c.x, c.y))).toBe(true);
+      expect(cells.every((c) => isCellUnlocked(islandDef, n + 1, c.x, c.y))).toBe(true);
+    }
+  });
+
+  it('the first expansion fits several 3x3 and 2x2 buildings at once', () => {
+    const islandDef = ISLANDS.verdant;
+    const stage = BUILDINGS.deco_stage;
+    const farm = BUILDINGS.farm_meadow;
+    const big = newPlayerState(0).islands.verdant;
+    big.expansions = 1;
+    for (const [gx, gy] of [[0, 0], [4, 0], [0, 4]] as const) {
+      expect(R.validatePlacement(islandDef, big, stage, gx, gy, 0).ok).toBe(true);
+      big.buildings.push({ uid: `b_stage_${gx}_${gy}`, defId: 'deco_stage', gridX: gx, gridY: gy, rotation: 0, level: 1, builtAt: 0 });
+    }
+    const small = newPlayerState(0).islands.verdant;
+    small.expansions = 1;
+    for (const [gx, gy] of [[0, 0], [2, 0], [4, 0], [0, 2], [0, 4]] as const) {
+      expect(R.validatePlacement(islandDef, small, farm, gx, gy, 0).ok).toBe(true);
+      small.buildings.push({ uid: `b_farm_${gx}_${gy}`, defId: 'farm_meadow', gridX: gx, gridY: gy, rotation: 0, level: 1, builtAt: 0 });
+    }
+  });
+
   it('footprint world centre matches the grid convention', () => {
     const nest = BUILDINGS.breed_nest;
     const c = R.footprintWorldCenter(5, 5, nest, 0);
-    expect(c.x).toBe((5 + c.w / 2) * 2 - 12);
-    expect(c.z).toBe((5 + c.h / 2) * 2 - 12);
+    expect(c.x).toBe((5 + c.w / 2) * 2 - GRID_SIZE);
+    expect(c.z).toBe((5 + c.h / 2) * 2 - GRID_SIZE);
     const rot = R.footprintWorldCenter(5, 5, nest, 1);
     expect(rot.w).toBe(c.h);
     expect(rot.h).toBe(c.w);
@@ -310,6 +366,24 @@ describe('building upgrades', () => {
     expect(gen[0].from).not.toBe(gen[0].to);
     expect(gen[1].from).not.toBe(gen[1].to);
     expect(R.upgradeBenefits(BUILDINGS.storage_silo, 1)[0]).toEqual({ label: 'Farm and kitchen yield', from: '+10%', to: '+20%' });
+  });
+});
+
+describe('quest counters', () => {
+  it('counts only finished quests whose reward is still unclaimed', () => {
+    const quest = (claimed: boolean, progress: number, target: number) => ({ claimed, progress, def: { target } });
+    const list = [
+      quest(false, 1, 1), // ready and unclaimed
+      quest(false, 5, 1), // over target, still unclaimed
+      quest(true, 1, 1), // claimed: not counted
+      quest(false, 0, 3), // still in progress: not counted
+      quest(false, 0, 0), // instant quest (welcome) ready to claim
+    ];
+    expect(R.isQuestUnclaimed(list[0])).toBe(true);
+    expect(R.isQuestUnclaimed(list[2])).toBe(false);
+    expect(R.isQuestUnclaimed(list[3])).toBe(false);
+    expect(R.countUnclaimedQuests(list)).toBe(3);
+    expect(R.countUnclaimedQuests([])).toBe(0);
   });
 });
 

@@ -19,7 +19,7 @@ import { ParticlePool } from './effects';
 import { CreatureActor, type ReactionKind } from './creatures';
 import { BuildingVisual, createBuildingVisual } from './buildings';
 import {
-  CREATURE_PAD, findWalkPath, footprintRect, insideRect, isBlocked, pushOut, stageApproach, stageSpot, type Footprint,
+  CREATURE_PAD, findWalkPath, footprintRect, insideRect, isBlocked, jamSpot, pushOut, stageApproach, stageSpot, type Footprint,
 } from './collision';
 
 type Quality = 'low' | 'medium' | 'high';
@@ -30,6 +30,8 @@ interface AnchorTarget {
   y: number;
   facing: number | null;
   onStage: boolean;
+  /** Walk faster than the normal stage stroll (bandstand jam guests). */
+  hurry?: boolean;
   stage?: { uid: string; centerX: number; centerZ: number; halfDepth: number; approach: { x: number; z: number } };
 }
 
@@ -496,8 +498,9 @@ export class HeliosRenderer implements WorldRendererLike {
     const fz = -Math.cos(yaw);
     this.dst.target.x += (-dx * rx + dy * fx) * speed;
     this.dst.target.z += (-dx * rz + dy * fz) * speed;
-    this.dst.target.x = clamp(this.dst.target.x, -11, 11);
-    this.dst.target.z = clamp(this.dst.target.z, -11, 11);
+    const panLimit = GRID_SIZE - 1;
+    this.dst.target.x = clamp(this.dst.target.x, -panLimit, panLimit);
+    this.dst.target.z = clamp(this.dst.target.z, -panLimit, panLimit);
   }
 
   private onPointerDown(e: PointerEvent): void {
@@ -813,6 +816,22 @@ export class HeliosRenderer implements WorldRendererLike {
         };
       }
     }
+    // Bandstand jam guests gather on the ground in front of the bandstand and face it.
+    if (rc.jamUid) {
+      const v = this.buildings.get(rc.jamUid);
+      if (v?.def.stage) {
+        const { w: rw, h: rh } = rotatedSize(v.def.w, v.def.h, v.placed.rotation);
+        const c = blockCenter(v.placed.gridX, v.placed.gridY, rw, rh);
+        const halfDepth = (rh * GRID_CELL) / 2;
+        const raw = jamSpot(c.x, c.z, v.placed.rotation, halfDepth, rc.jamSlot ?? 0);
+        const free = pushOut(this.colliders, raw.x, raw.z, CREATURE_PAD + 0.06);
+        const facing = Math.atan2(c.x - free.x, c.z - free.z);
+        return {
+          x: free.x, z: free.z, y: 0, facing, onStage: true, hurry: true,
+          stage: { uid: v.uid, centerX: c.x, centerZ: c.z, halfDepth, approach: { x: free.x, z: free.z } },
+        };
+      }
+    }
     if (rc.habitatUid) {
       const v = this.buildings.get(rc.habitatUid);
       if (v) {
@@ -858,7 +877,7 @@ export class HeliosRenderer implements WorldRendererLike {
       }
       a.setBandSpot(
         { x: an.x, z: an.z, y: an.y, facing: an.facing },
-        { path, centerX: an.stage.centerX, centerZ: an.stage.centerZ, halfDepth: an.stage.halfDepth },
+        { path, centerX: an.stage.centerX, centerZ: an.stage.centerZ, halfDepth: an.stage.halfDepth, speed: an.hurry ? 3.4 : undefined },
       );
     } else {
       a.clearBandSpot();
@@ -1124,7 +1143,7 @@ export class HeliosRenderer implements WorldRendererLike {
     this.beatAt = performance.now();
   }
 
-  react(uid: string, reaction: 'sing' | 'happy' | 'celebrate' | 'feed' | 'pet' | 'levelup' | 'evolve'): void {
+  react(uid: string, reaction: 'sing' | 'happy' | 'celebrate' | 'feed' | 'pet' | 'levelup' | 'evolve' | 'work'): void {
     const a = this.actors.get(uid);
     if (a) a.react(reaction);
   }
@@ -1146,6 +1165,9 @@ export class HeliosRenderer implements WorldRendererLike {
         break;
       case 'celebrate':
         this.pool.emit(x, y + 0.3, z, { count: 26, colors: ['#ffd23f', '#ff5fa2', '#4fd1ff', '#7bff9a', '#b7a6ff', '#ffffff'], speed: 2.1, up: 2.4, gravity: -3.4, life: 1.5, size: 0.5, radius: 0.3, drag: 0.5 });
+        break;
+      case 'work':
+        this.pool.emit(x, y + 0.15, z, { count: 14, colors: ['#7bd65a', '#ffd45e', '#fff1a8', '#c8f29a'], speed: 1.5, up: 1.7, gravity: -2.2, life: 1.1, size: 0.5, radius: 0.32, drag: 0.8 });
         break;
       case 'feed':
         this.pool.emit(x, y - 0.1, z, { count: 6, colors: ['#ffd166', '#ffb347', '#fff1c9'], speed: 1.1, up: 0.9, gravity: -3.2, life: 0.6, size: 0.32, radius: 0.2 });

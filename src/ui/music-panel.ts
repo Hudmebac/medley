@@ -3,10 +3,12 @@
 import type { ChannelSpec } from '../core/types';
 import * as R from '../game/rules';
 import { CREATURES } from '../data/creatures';
+import { singsInChoir } from '../data/jobs';
 import { ISLANDS } from '../data/islands';
-import { VOICE_FAMILY_LABEL, voiceChoicesFor, voiceStyle } from '../data/voices';
-import { HARMONY_LABELS, HARMONY_MODES, HARMONY_SHORT } from '../data/harmony';
 import { icon } from './icons';
+import {
+  creatureAltButtonHtml, creatureHarmonySelectHtml, creatureVoiceButtonHtml, creatureVoicePickerHtml,
+} from './creature-music';
 import { THEME_META } from '../audio/patterns';
 import { esc, roleLabel, stageName } from './helpers';
 import type { SheetCtx } from './panel';
@@ -37,6 +39,11 @@ export function renderMusicPanel(ctx: SheetCtx): string {
     const m = mixById.get(v.id);
     return m && !m.mute && (game.soloChannel === null || game.soloChannel === v.id);
   }).length;
+  // Farmhands on this island have no voice channel: name them so the player knows why they are not listed.
+  const farmhands = Object.keys(isl.assignments)
+    .filter((uid) => !!game.state.creatures[uid] && !singsInChoir(game.state.creatures[uid]))
+    .map((uid) => game.state.creatures[uid]);
+  const farmhandNames = farmhands.map((c) => esc(c.nickname || CREATURES[c.speciesId]?.name || 'Farmhand')).join(', ');
   const presetOn = (id: 'all' | 'voices' | 'band'): boolean => {
     if (voices.length === 0 && id !== 'band') return false;
     const voiceMuted = (c: ChannelSpec) => !!mixById.get(c.id)?.mute;
@@ -59,41 +66,12 @@ export function renderMusicPanel(ctx: SheetCtx): string {
     const stateTxt = m.mute ? 'quiet' : quietBySolo ? 'waiting for solo' : solo ? 'solo' : 'singing';
     const own = c?.voiceOverride;
     const voiceId = sp.music?.voice ?? 'vox-air';
-    const ownHarmony = cdef?.music.harmony ?? 'third';
-    const harmony = c?.harmony ?? '';
-    const harmonySel = `<label class="harmony-pick"><span class="card-sub">Harmony:</span><select class="input input-sm" data-select="harmony" data-id="${cuid}" aria-label="Harmony for ${esc(sp.name)}">
-          <option value="" ${harmony === '' ? 'selected' : ''}>Own: ${HARMONY_SHORT[ownHarmony]}</option>
-          ${HARMONY_MODES.map((m) => `<option value="${m}" ${harmony === m ? 'selected' : ''}>${HARMONY_LABELS[m]}</option>`).join('')}
-          <option value="off" ${harmony === 'off' ? 'selected' : ''}>Off</option>
-        </select></label>`;
-    const vs = voiceStyle(voiceId);
-    const altId = cdef?.music.altVoice;
-    const alt = altId ? voiceStyle(altId) : null;
-    const isAlt = !!altId && voiceId === altId;
-    const altBtn = altId && alt
-      ? `<button class="btn btn-sm voice-btn ${isAlt ? 'btn-mint' : 'btn-ghost'}" data-act="set-creature-voice" data-id="${cuid}" data-arg="${altId}" title="Use this species' alternative voice" aria-pressed="${isAlt}">${icon(alt.icon)} Alt: ${esc(alt.name)}</button>`
-      : '';
+    const harmonySel = cdef ? creatureHarmonySelectHtml(cuid, cdef, c?.harmony) : '';
     const open = s.voicePickerFor === cuid;
-    let picker = '';
-    if (open && cdef) {
-      const choices = voiceChoicesFor(cdef.music);
-      const groups = (['vocal', 'instrumental', 'special'] as const).map((fam) => {
-        const list = choices.filter((x) => x.family === fam);
-        if (list.length === 0) return '';
-        return `<div class="voice-group"><span class="voice-group-label">${VOICE_FAMILY_LABEL[fam]}</span><div class="row wrap" style="gap:5px">${list.map((v) => {
-          const on = voiceId === v.id;
-          const orig = v.id === cdef.music.voice;
-          const isAlternative = v.id === cdef.music.altVoice;
-          return `<button class="chip voice-chip ${on ? 'sel' : ''}" data-act="set-creature-voice" data-id="${cuid}" data-arg="${v.id}" title="${esc(v.blurb)}" aria-pressed="${on}">${icon(v.icon)} ${esc(v.name)}${orig ? ' ★' : isAlternative ? ' ◆' : ''}</button>`;
-        }).join('')}</div></div>`;
-      }).join('');
-      picker = `<div class="voice-picker" role="group" aria-label="Sound for ${esc(sp.name)}">
-        ${own ? `<div><button class="chip voice-chip" data-act="set-creature-voice" data-id="${cuid}" data-arg="default">↩ Back to the original voice (${esc(voiceStyle(cdef.music.voice)?.name ?? cdef.music.voice)})</button></div>` : ''}
-        ${groups}
-        ${alt ? `<div><button class="chip voice-chip ${isAlt ? 'sel' : ''}" data-act="set-creature-voice" data-id="${cuid}" data-arg="${alt.id}" title="${esc(alt.blurb)}">${icon(alt.icon)} ◆ This species' alternative: ${esc(alt.name)}</button></div>` : ''}
-        <div class="card-sub">★ is this species' original voice. ◆ is its own alternative voice. Tap a sound to hear it. Each character keeps its own sound, so one island can have many different sounds.</div>
-      </div>`;
-    }
+    const voiceParams = cdef ? { uid: cuid, name: sp.name, def: cdef, voiceId, hasOverride: !!own, open } : null;
+    const voiceBtn = voiceParams ? creatureVoiceButtonHtml(voiceParams) : '';
+    const altBtn = cdef ? creatureAltButtonHtml({ uid: cuid, def: cdef, voiceId }) : '';
+    const picker = voiceParams ? creatureVoicePickerHtml(voiceParams) : '';
     return `<div class="chan-row voice ${m.mute ? 'muted' : ''} ${quietBySolo ? 'shadowed' : ''}">
       <div class="chan-name"><span class="ch-ico">${icon(sp.icon ?? 'creatures')}</span>
         <span class="nm">${esc(sp.name)}${solo ? ' <span class="chip" style="padding:1px 7px">SOLO</span>' : ''}<small>${esc(sub)} · ${stateTxt}</small></span></div>
@@ -104,7 +82,7 @@ export function renderMusicPanel(ctx: SheetCtx): string {
       </div>
       <div class="chan-vol"><span>Vol</span><input type="range" min="0" max="1" step="0.05" value="${m.volume}" data-slider="channel-volume" data-id="${sp.id}" aria-label="Volume for ${esc(sp.name)}" /><span style="width:34px;text-align:right">${Math.round(m.volume * 100)}%</span></div>
       <div class="voice-line"><span class="card-sub">Sound:</span>
-        <button class="btn btn-ghost btn-sm voice-btn" data-act="voice-picker" data-id="${cuid}" title="Change the sound for ${esc(sp.name)}" aria-expanded="${open}">        ${vs ? icon(vs.icon) + ' ' + esc(vs.name) : icon('note') + ' Sound'}${own ? ' ✎' : ''} ▾</button>
+        ${voiceBtn}
         ${altBtn}
         ${own ? '<span class="chip" style="padding:1px 7px">own sound</span>' : '<span class="card-sub">original</span>'}
         ${harmonySel}
@@ -168,7 +146,7 @@ export function renderMusicPanel(ctx: SheetCtx): string {
           <button class="btn ${playing ? 'btn-ghost' : ''} btn-sm" data-act="toggle-pause">${playing ? `${icon('pause')} Pause music` : `${icon('play')} Play music`}</button>
         </div>
       </div>
-      <div class="note-box" style="margin-top:8px">${icon('sounds')} <b>Chorus Bonus: +${bonusPct}% coins</b> — ${roles} voice type${roles === 1 ? '' : 's'} singing. Each different voice type adds +5% coins on this island (max +35%). Muted voices do not count.</div>
+      <div class="note-box" style="margin-top:8px">${icon('sounds')} <b>Chorus Bonus: +${bonusPct}% coins</b> — ${roles} voice type${roles === 1 ? '' : 's'} singing. Each different voice type adds +5% coins on this island (max +35%). Muted voices and Farmhands do not count.</div>
     </div>
 
     <div class="section-title">Tempo, beats &amp; pitch <small>changes the whole island</small></div>
@@ -184,7 +162,8 @@ export function renderMusicPanel(ctx: SheetCtx): string {
 
     <div class="section-title">Voices on stage <small>tap a voice to turn it off or on</small></div>
     ${presets}
-    <div class="stack" style="margin-top:8px">${voiceRows || `<div class="card card-sub">No creatures are on stage yet. Give a creature a home from its card ("Find a home"), then come back to mix its voice.</div>`}</div>
+    <div class="stack" style="margin-top:8px">${voiceRows || `<div class="card card-sub">${farmhands.length ? 'No Singers on this island yet — Farmhands do not sing in the choir. Set a resident to Singer in Details to hear its voice.' : 'No creatures are on stage yet. Give a creature a home from its card ("Find a home"), then come back to mix its voice.'}</div>`}</div>
+    ${farmhands.length ? `<div class="note-box" style="margin-top:8px">${icon('sprout')} <b>Farmhand${farmhands.length > 1 ? 's' : ''}:</b> ${farmhandNames} — not singing in the choir. Change the job to Singer in Details to hear ${farmhands.length > 1 ? 'these voices' : 'this voice'}.</div>` : ''}
 
     <div class="section-title">Band &amp; atmosphere <small>the backing behind your voices</small></div>
     <div class="stack">${otherRows}</div>

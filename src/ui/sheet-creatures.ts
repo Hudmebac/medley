@@ -3,13 +3,16 @@ import { icon } from './icons';
 import { CREATURES, CREATURE_LIST, RARITY_INFO, RARITY_RANK, ROLE_LABELS } from '../data/creatures';
 import { ELEMENTS } from '../data/elements';
 import { FOODS } from '../data/foods';
+import { CREATURE_JOBS, CREATURE_JOB_MAP, FARMHAND_COINS_PER_CROP, creatureJobId } from '../data/jobs';
 import { BREED_STRUCTURES, BUILDINGS } from '../data/buildings';
 import {
   BLOCK_MESSAGES, RECIPE_HINTS, breedCost, breedDuration, breedTimeMult, getBreedEligibility, hatchDuration, pendingPairMessage,
 } from '../data/breeding';
 import { ISLANDS } from '../data/islands';
-import { voiceStyle } from '../data/voices';
-import { HARMONY_LABELS } from '../data/harmony';
+import { effectiveVoice } from '../data/voices';
+import {
+  creatureAltButtonHtml, creatureHarmonySelectHtml, creatureVoiceButtonHtml, creatureVoicePickerHtml,
+} from './creature-music';
 import { xpForNextCreature } from '../game/rules';
 import * as R from '../game/rules';
 import { STAGE_NAMES } from '../core/types';
@@ -65,9 +68,9 @@ function renderOwnedList(ctx: SheetCtx, owned: OwnedCreature[]): string {
     const a = game.assignmentOf(c.uid);
     const where = a ? `${BUILDINGS[a.habitatUid] ? 'At home on ' + ISLANDS[a.islandId].name : ISLANDS[a.islandId].name}` : 'In collection';
     return `<button class="card selectable creature-card" data-act="open-creature" data-id="${c.uid}" title="Open ${esc(creatureName(c))}">
-      <div class="cc-top">${creatureOrb(c.speciesId)}
+      <div class="cc-top">${creatureOrb(c.speciesId, '', '', c.skinId)}
         <div class="grow"><div class="name">${esc(creatureName(c))} ${c.favorite ? '<span style="color:var(--gold)">★</span>' : ''}</div>
-        <div class="sub">${esc(def.name)} · Lv ${c.level} · ${stageName(c.stage)}</div></div>
+        <div class="sub">${esc(def.name)} · Lv ${c.level} · ${stageName(c.stage)}${creatureJobId(c) === 'farmhand' ? ' · Farmhand' : ''}</div></div>
       </div>
       <div class="cc-top" style="gap:5px;flex-wrap:wrap">${elementChips(def.elements)} ${rarityStars(def.rarity)}</div>
       <div class="sub" style="display:flex;align-items:center;gap:5px">${a ? `${icon('home')}` : `${icon('crate')}`} ${esc(where)}</div>
@@ -85,7 +88,7 @@ function journalHint(def: CreatureDef): string {
     const price = def.unlock.priceCoins ? ` Sold in the Market for ${fmt(def.unlock.priceCoins)} coins (found on ${ISLANDS[def.unlock.island].name}).` : '';
     return `Elements: ${def.elements.map((e) => ELEMENTS[e].name).join(' + ')}.${price}`;
   }
-  return `Combine ${def.elements.map((e) => ELEMENTS[e].name).join(' + ')} in a breeding structure${def.elements.length >= 3 ? ' that can fuse three elements' : ''}.`;
+  return `Combine ${def.elements.map((e) => ELEMENTS[e].name).join(' + ')} in a breeding structure${def.elements.length >= 3 ? ' that can fuse three elements' : ''}. Two of the same species can also sing a Twin Song.`;
 }
 
 function renderJournal(ctx: SheetCtx): string {
@@ -154,6 +157,10 @@ export function renderCreatureDetail(ctx: SheetCtx, c: OwnedCreature): string {
   const a = game.assignmentOf(c.uid);
   const busy = game.busyCreatureUids().has(c.uid);
   const bandStage = (!a || a.islandId === game.state.activeIsland) ? game.bandStageOf(c.uid) : null;
+  const jobId = creatureJobId(c);
+  const job = CREATURE_JOB_MAP[jobId];
+  const jobIsland = a ? ISLANDS[a.islandId] : null;
+  const jobFoodFarms = a ? game.state.islands[a.islandId].buildings.filter((b) => R.isFoodFarm(BUILDINGS[b.defId])) : [];
   const nextStage = Math.min(5, c.stage + 1);
   const evo = game.evolutionInfo(c.uid);
   const isActiveIsland = a?.islandId === game.state.activeIsland;
@@ -218,6 +225,39 @@ export function renderCreatureDetail(ctx: SheetCtx, c: OwnedCreature): string {
 
   const favFoods = def.favoriteFoods.map((f) => `<span class="chip">${foodIcon(f)} ${esc(FOODS[f]?.name ?? f)}</span>`).join('');
 
+  // Music controls for this character: same picker and harmony choices as the Sounds panel.
+  const currentVoice = effectiveVoice(c);
+  const hasOverride = !!c.voiceOverride && c.voiceOverride !== def.music.voice;
+  const pickerOpen = s.voicePickerFor === c.uid;
+  const channelId = `cr_${c.uid}`;
+  const singing = jobId === 'singer';
+  const mixable = !!a && isActiveIsland && singing;
+  const soloOn = game.soloChannel === channelId;
+  const volume = c.volume ?? 1;
+  const voiceParams = { uid: c.uid, name: creatureName(c), def, voiceId: currentVoice, hasOverride, open: pickerOpen };
+  const soundBtn = creatureVoiceButtonHtml(voiceParams);
+  const altBtn = creatureAltButtonHtml({ uid: c.uid, def, voiceId: currentVoice });
+  const picker = creatureVoicePickerHtml(voiceParams);
+  const harmonySel = creatureHarmonySelectHtml(c.uid, def, c.harmony);
+
+  const jobStatus = jobId === 'farmhand'
+    ? !a
+      ? `${icon('sprout')} Give ${esc(creatureName(c))} a home on an island to start working as a Farmhand. A Farmhand does not sing in the choir.`
+      : busy
+        ? `${icon('breed')} On a breeding break. ${esc(creatureName(c))} returns to the farms on ${esc(jobIsland!.name)} when the egg is laid. Not singing while a Farmhand.`
+        : jobFoodFarms.length === 0
+          ? `${icon('sprout')} At home on ${esc(jobIsland!.name)}, but there is no farm or kitchen there yet. Build one and ${esc(creatureName(c))} will tend it. Not singing while a Farmhand.`
+          : `${icon('check')} Working on ${esc(jobIsland!.name)}: empty plots are sown, crops and meals are harvested, crops are replanted, kitchens cook meals and every harvested crop or meal earns +${FARMHAND_COINS_PER_CROP} bonus coin while the game is open. Not singing in the choir while a Farmhand.`
+    : `${icon('mic')} ${esc(creatureName(c))} sings with the choir and earns coins from its habitat as usual. Switch to Farmhand for automatic crop harvests and bonus coins, but a Farmhand does not sing.`;
+  const jobCard = `<div class="section-title">Job <small>${esc(job.name)} · what ${esc(creatureName(c))} does on the island</small></div>
+  <div class="card stack" style="gap:8px">
+    <div class="row wrap" style="gap:6px">
+      ${CREATURE_JOBS.map((j) => `<button class="btn btn-sm ${jobId === j.id ? '' : 'btn-ghost'}" data-act="set-job" data-id="${c.uid}" data-arg="${j.id}" aria-pressed="${jobId === j.id}" ${jobId === j.id ? 'disabled' : ''}>${icon(j.icon)} ${esc(j.name)}</button>`).join('')}
+    </div>
+    <div class="card-sub"><b>${esc(job.name)}:</b> ${esc(job.description)}</div>
+    <div class="card-sub">${jobStatus}</div>
+  </div>`;
+
   return `
   <div class="row between wrap" style="gap:6px">
     <button class="btn btn-ghost btn-sm" data-act="creatures-tab" data-id="owned">← All creatures</button>
@@ -228,12 +268,12 @@ export function renderCreatureDetail(ctx: SheetCtx, c: OwnedCreature): string {
   </div>
   <div class="card" style="margin-top:10px">
     <div class="row" style="gap:12px;align-items:flex-start">
-      ${creatureOrb(c.speciesId, 'xl', c.skinId ? 'skinned' : '')}
+      ${creatureOrb(c.speciesId, 'xl', c.skinId ? 'skinned' : '', c.skinId)}
       <div class="grow">
         <div class="sheet-title" style="font-size:1.45em">${esc(creatureName(c))}</div>
         <div class="muted" style="font-style:italic">${esc(def.title)} · ${esc(def.species)}</div>
         <div class="row wrap" style="gap:5px;margin-top:6px">${elementChips(def.elements)}</div>
-        <div class="row wrap" style="gap:5px;margin-top:5px">${rarityStars(def.rarity)}<span class="chip">${esc(ROLE_LABELS[def.music.role])}</span><span class="chip">${esc(stageName(c.stage))}</span></div>
+        <div class="row wrap" style="gap:5px;margin-top:5px">${rarityStars(def.rarity)}<span class="chip">${esc(ROLE_LABELS[def.music.role])}</span><span class="chip">${esc(stageName(c.stage))}</span><span class="chip">${icon(job.icon)} ${esc(job.name)}</span></div>
       </div>
     </div>
     <div class="stack" style="margin-top:10px">
@@ -247,9 +287,7 @@ export function renderCreatureDetail(ctx: SheetCtx, c: OwnedCreature): string {
     <div class="row wrap" style="margin-top:10px;gap:6px">
       <button class="btn btn-sm" data-act="feed-open" data-id="${c.uid}">${s.foodPickerFor === c.uid ? `${icon('close')} Close food` : `${icon('basket')} Feed · ${icon('basket')} ${totalFood}`}</button>
       <button class="btn btn-ghost btn-sm" data-act="pet" data-id="${c.uid}">${icon('heart')} Pet</button>
-      <button class="btn btn-ghost btn-sm" data-act="audition" data-id="${c.uid}">${icon('wave')} Audition voice</button>
       ${a && isActiveIsland ? `<button class="btn btn-ghost btn-sm" data-act="find-creature" data-id="${c.uid}" title="Close this panel and move the camera to this creature on the island">${icon('pin')} Find on island</button>` : ''}
-      ${a && isActiveIsland ? `<button class="btn btn-ghost btn-sm" data-act="toggle-mute" data-id="cr_${c.uid}">${c.muted ? `${icon('wave')} Unmute` : `${icon('mute')} Mute in mix`}</button>` : ''}
     </div>
     ${foodPicker}
   </div>
@@ -267,20 +305,32 @@ export function renderCreatureDetail(ctx: SheetCtx, c: OwnedCreature): string {
     ${assignPicker}
   </div>
 
+  ${jobCard}
+
   ${evoHtml}
 
   <div class="section-title">Music <small>${esc(ROLE_LABELS[def.music.role])} · ${esc(def.category)}</small></div>
-  <div class="card">
-    <div class="row wrap" style="gap:5px;margin-bottom:6px">${(() => {
-      const vs = voiceStyle(def.music.voice);
-      const alt = voiceStyle(def.music.altVoice);
-      return `<span class="chip">${icon(vs?.icon ?? 'note')} ${esc(vs?.name ?? def.music.voice)}</span>`
-        + (alt ? `<span class="chip">${icon(alt.icon)} Alt: ${esc(alt.name)}</span>` : '')
-        + `<span class="chip">${icon('harmony')} Harmony: ${esc(HARMONY_LABELS[def.music.harmony])}</span>`;
-    })()}</div>
+  <div class="card stack" style="gap:8px">
+    <div class="card-sub">${icon('note')} Manage this character's sound, harmony and volume here. Tap a sound to hear it.</div>
+    <div class="voice-line">
+      <span class="card-sub">Sound:</span>
+      ${soundBtn}
+      ${altBtn}
+      ${hasOverride ? `<span class="chip" style="padding:1px 7px">own sound</span>` : `<span class="card-sub">original</span>`}
+      ${harmonySel}
+    </div>
+    ${picker}
+    <div class="row wrap" style="gap:6px;align-items:center">
+      <button class="btn btn-sm ${c.muted ? '' : 'btn-ghost'}" data-act="toggle-mute" data-id="${channelId}" aria-pressed="${!!c.muted}" ${singing ? '' : 'disabled'} title="${singing ? 'Mute or unmute this voice' : 'Farmhand — not in the choir'}">${!singing ? `${icon('mute')} Not singing (Farmhand)` : c.muted ? `${icon('mute')} Voice off — turn on` : `${icon('wave')} Voice on — mute`}</button>
+      <button class="btn btn-sm ${soloOn ? '' : 'btn-ghost'}" data-act="toggle-solo" data-id="${channelId}" ${mixable ? '' : 'disabled'} title="${mixable ? 'Solo this voice on this island' : singing ? 'Put this creature in a habitat on this island to solo it' : 'Farmhand — change to Singer to sing'}" aria-pressed="${soloOn}">${soloOn ? `${icon('wave')} Solo on — stop` : `${icon('wave')} Solo this voice`}</button>
+      <button class="btn btn-ghost btn-sm" data-act="audition" data-id="${c.uid}">${icon('wave')} Audition voice</button>
+      <label class="row" style="gap:6px;align-items:center;flex:1;min-width:170px"><span class="card-sub">Vol</span><input type="range" min="0" max="1" step="0.05" value="${volume}" data-slider="channel-volume" data-id="${channelId}" aria-label="Volume for ${esc(creatureName(c))}" style="flex:1;min-width:70px" /><span style="width:34px;text-align:right;font-weight:700">${Math.round(volume * 100)}%</span></label>
+    </div>
+    ${singing ? '' : `<div class="note-box">${icon('mute')} <b>Farmhand — not singing.</b> ${esc(creatureName(c))} is quiet in the choir while in this job. Change the job back to Singer to hear this voice on the island.</div>`}
+    ${singing && !mixable ? `<div class="card-sub">${a ? 'This creature lives on another island. Its sound, harmony and volume apply wherever it sings.' : 'Give this creature a home on this island to solo it in the mix.'}</div>` : ''}
     <div class="row wrap" style="gap:5px">${favFoods}</div>
     <div class="card-desc">${esc(def.description)}</div>
-    <div class="card-sub" style="margin-top:6px">Every species has its own voice, alternative voice and harmony. Change them for each character in Sounds. Higher stages add new musical layers. Every creature plays in time with the island.</div>
+    <div class="card-sub">Every character keeps its own sound, harmony and volume. Higher stages add new musical layers. Every creature plays in time with the island.</div>
   </div>
 
   ${skins}
@@ -388,7 +438,7 @@ export function renderBreedPanel(ctx: SheetCtx): string {
       return RARITY_RANK[CREATURES[b.speciesId].rarity] - RARITY_RANK[CREATURES[a.speciesId].rarity] || b.level - a.level;
     });
     const slot = (c: OwnedCreature | null, label: string) => c
-      ? `<div class="card selected" style="flex:1;min-width:150px"><div class="row" style="gap:8px">${creatureOrb(c.speciesId)}<div class="grow"><div class="card-title">${esc(creatureName(c))}</div><div class="card-sub">Slot ${label} · ${esc(CREATURES[c.speciesId].name)} · Lv ${c.level}</div><div class="row wrap" style="gap:3px;margin-top:4px">${elementChips(CREATURES[c.speciesId].elements)}</div></div></div></div>`
+      ? `<div class="card selected" style="flex:1;min-width:150px"><div class="row" style="gap:8px">${creatureOrb(c.speciesId, '', '', c.skinId)}<div class="grow"><div class="card-title">${esc(creatureName(c))}</div><div class="card-sub">Slot ${label} · ${esc(CREATURES[c.speciesId].name)} · Lv ${c.level}</div><div class="row wrap" style="gap:3px;margin-top:4px">${elementChips(CREATURES[c.speciesId].elements)}</div></div></div></div>`
       : `<div class="card" style="flex:1;min-width:150px;display:grid;place-items:center;min-height:84px;border:1.5px dashed var(--line-strong);background:rgba(255,255,255,.03)"><div class="center"><div style="font-size:1.6em">${icon('plus')}</div><div class="card-sub">Pick parent ${label} below</div></div></div>`;
 
     let outcomeHtml = '';
@@ -403,14 +453,28 @@ export function renderBreedPanel(ctx: SheetCtx): string {
         outcomeHtml = `<div class="note-box warm">${icon('bulb')} ${esc(BLOCK_MESSAGES[el.reason ?? 'incompatible'])}</div>`;
       } else {
         const cost = breedCost(structureId, [CREATURES[A.speciesId].rarity, CREATURES[B.speciesId].rarity]);
+        const sameSpecies = A.speciesId === B.speciesId;
+        const intro = sameSpecies
+          ? 'Twin Song! Two of a kind sing a new creature of their element into the lead. Other element-mates are rare surprises.'
+          : 'Possible offspring (chances are shown for known species). Parent A leads the duet: swapping A and B changes the lead child and usually the outcome.';
         const rows = el.candidates.map((cand) => {
           const cdef = CREATURES[cand.childId];
           const known = !!game.state.discovered[cand.childId];
           const pct = Math.round(cand.probability * 100);
+          const sourceTag = cand.source === 'recipe'
+            ? ` · ${icon('spark')} secret recipe`
+            : cand.source === 'fold'
+              ? ' · folded chord'
+              : cand.source === 'chorus'
+                ? ' · twin chorus'
+                : '';
+          const leadBadge = cand.isLead ? ' <span class="lead-tag">Lead</span>' : '';
+          const rowAttr = `class="row between"${cand.isLead ? ' data-lead="1"' : ''}`;
+          const attrs = `${esc(ROLE_LABELS[cdef.music.role])} · ${esc(fmt(cdef.coinRate))} coins/min`;
           if (known) {
-            return `<div class="row between"><div class="row" style="gap:8px">${creatureOrb(cand.childId)}<div><b>${esc(cdef.name)}</b><div class="card-sub">${esc(cdef.title)}${cand.source === 'recipe' ? ` · ${icon('spark')} secret recipe` : ''}</div></div></div><div class="right"><b>${pct}%</b><br>${rarityStars(cdef.rarity)}</div></div>`;
+            return `<div ${rowAttr}><div class="row" style="gap:8px">${creatureOrb(cand.childId)}<div><b>${esc(cdef.name)}</b>${leadBadge}<div class="card-sub">${esc(cdef.title)} · ${attrs}${sourceTag}</div></div></div><div class="right"><b>${pct}%</b><br>${rarityStars(cdef.rarity)}</div></div>`;
           }
-          return `<div class="row between"><div class="row" style="gap:8px"><div class="creature-orb" style="background:linear-gradient(160deg,#4a4680,#2a2658)"><span>${icon('creatures')}</span></div><div><b>Mystery discovery!</b><div class="card-sub">${esc(RARITY_INFO[cdef.rarity].name)} · unknown voice${cand.source === 'recipe' ? ` · ${icon('spark')} secret recipe` : ''}</div><div class="row wrap" style="gap:3px;margin-top:3px">${elementChips(cdef.elements)}</div></div></div><div class="right"><b>${pct}%</b><br>${rarityStars(cdef.rarity)}</div></div>`;
+          return `<div ${rowAttr}><div class="row" style="gap:8px"><div class="creature-orb" style="background:linear-gradient(160deg,#4a4680,#2a2658)"><span>${icon('creatures')}</span></div><div><b>Mystery discovery!</b>${leadBadge}<div class="card-sub">${esc(RARITY_INFO[cdef.rarity].name)} · ${attrs} · unknown voice${sourceTag}</div><div class="row wrap" style="gap:3px;margin-top:3px">${elementChips(cdef.elements)}</div></div></div><div class="right"><b>${pct}%</b><br>${rarityStars(cdef.rarity)}</div></div>`;
         }).join('');
         const avgDur = el.candidates.reduce((sum, cand) => {
           let d = breedDuration(CREATURES[cand.childId], structureId, [A.level, B.level], sel.level);
@@ -418,7 +482,7 @@ export function renderBreedPanel(ctx: SheetCtx): string {
           return sum + cand.probability * d;
         }, 0);
         const canAfford = game.state.resources.coins >= cost;
-        outcomeHtml = `<div class="picker"><div class="card-sub">Possible offspring (chances are shown for known species). Parent A leads the song: swap A and B for different chances.</div>${rows}
+        outcomeHtml = `<div class="picker"><div class="card-sub">${esc(intro)}</div>${rows}
           <div class="row between wrap" style="margin-top:4px"><span class="card-sub">${icon('breed')} About ${fmtTime(avgDur)} to lay the egg</span><span class="card-sub">Cost: ${icon('coin')} ${fmt(cost)} · ${esc(sdef.name)} speed ×${R_HATCH_SPEED(structureId)}</span></div>
           <button class="btn btn-block" data-act="breed-start" data-id="${sel.uid}" ${canAfford ? '' : 'disabled'}>${canAfford ? `${icon('breed')} Start breeding` : `Needs ${fmt(cost)} coins`}</button>
         </div>`;
@@ -430,7 +494,7 @@ export function renderBreedPanel(ctx: SheetCtx): string {
       const isBusy = busy.has(c.uid);
       const picked = s.breedA === c.uid || s.breedB === c.uid;
       return `<button class="card selectable creature-card ${picked ? 'selected' : ''} ${isBusy ? 'dim' : ''}" data-act="breed-pick" data-id="${c.uid}" ${isBusy ? 'disabled' : ''}>
-        <div class="cc-top">${creatureOrb(c.speciesId)}<div class="grow"><div class="name">${esc(creatureName(c))}</div><div class="sub">${esc(cdef.name)} · Lv ${c.level}${isBusy ? ` · ${icon('breed')} busy` : ''}</div></div></div>
+        <div class="cc-top">${creatureOrb(c.speciesId, '', '', c.skinId)}<div class="grow"><div class="name">${esc(creatureName(c))}</div><div class="sub">${esc(cdef.name)} · Lv ${c.level}${isBusy ? ` · ${icon('breed')} busy` : ''}</div></div></div>
         <div class="row wrap" style="gap:3px">${elementChips(cdef.elements)}</div>
         ${picked ? `<span class="badge">${s.breedA === c.uid ? 'Parent A' : 'Parent B'}</span>` : ''}
       </button>`;
@@ -448,7 +512,7 @@ export function renderBreedPanel(ctx: SheetCtx): string {
         </div>
         <div style="margin-top:8px">${outcomeHtml}</div>
       </div>
-      <div class="section-title">Pick parents <small>two different species</small></div>
+      <div class="section-title">Pick parents <small>any two creatures, even the same species</small></div>
       <div class="grid-2">${creatureCards || emptyState(`${icon('egg')}`, 'No creatures', 'Get a creature first!')}</div>
       ${rumours.length ? `<div class="section-title">Rumours <small>secret recipes</small></div><div class="note-box">${rumours.map(([id, hint]) => `<div style="margin-bottom:4px">${icon('orb')} <b>${esc(CREATURES[id].name)}</b>: ${esc(hint)}</div>`).join('')}</div>` : ''}`;
   } else if (structures.every((b) => !!b.breed)) {

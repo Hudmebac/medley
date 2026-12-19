@@ -40,6 +40,10 @@ export interface RenderCreature {
   bandUid?: string | null;
   /** Place on the stage (0 = front centre). */
   bandSlot?: number;
+  /** Bandstand where this non-band creature gathers during a jam, or null. */
+  jamUid?: string | null;
+  /** Place in the jam crowd around the bandstand (0 = front row centre). */
+  jamSlot?: number;
   skinId?: string;
   /** True when this creature is audible in the current mix. */
   playing: boolean;
@@ -106,7 +110,7 @@ export interface WorldRendererLike {
   /** Hover callback: creature under the mouse (no button held, mouse or pen only). Optional. */
   onCreatureHover?(cb: (hit: { id: string; x: number; y: number } | null) => void): void;
   /** One-shot reaction animation for a creature. */
-  react(uid: string, reaction: 'sing' | 'happy' | 'celebrate' | 'feed' | 'pet' | 'levelup' | 'evolve'): void;
+  react(uid: string, reaction: 'sing' | 'happy' | 'celebrate' | 'feed' | 'pet' | 'levelup' | 'evolve' | 'work'): void;
   /** Beat clock from the music engine, called ~10x/second while music plays. Drives dancing / bounce. */
   setBeat(info: { beatFloat: number; energy: number }): void;
   /** Cinematic camera "showcase" orbit around a creature (discovery / hatch reveal). Pass null to return to normal control. */

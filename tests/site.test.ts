@@ -10,7 +10,10 @@ describe('public site pages', () => {
     const html = read('index.html');
     expect(html).toContain('href="lore.html"');
     expect(html).toContain('href="play.html"');
+    expect(html).toContain('href="download.html"');
     expect(html).toContain('href="how-to.html"');
+    expect(html).toContain('Play in Browser');
+    expect(html).toContain('Download for Windows');
     expect(html).toContain('/src/site.css');
     expect(html).not.toContain('/src/main.ts');
     expect(html).toMatch(/<h1[ >]/);
@@ -32,6 +35,7 @@ describe('public site pages', () => {
       expect(html, name).toContain('href="index.html"');
       expect(html, name).toContain('href="how-to.html"');
       expect(html, name).toContain('href="lore.html"');
+      expect(html, name).toContain('href="download.html"');
       expect(html, name).toMatch(/<h1[ >]/);
     }
     const lore = read('lore.html');
@@ -44,8 +48,21 @@ describe('public site pages', () => {
     expect(howto).toContain('id="controls"');
   });
 
+  it('download page offers the browser, the installer and install help', () => {
+    const html = read('download.html');
+    expect(html).toContain('/src/site.css');
+    expect(html).toMatch(/<h1[ >]/);
+    expect(html).toContain('Play in Browser');
+    expect(html).toContain('href="https://github.com/Hudmebac/medley/releases/latest/download/Helios-Medley-Setup.exe" download');
+    expect(html).toContain('How to install');
+    expect(html).toContain('More info');
+    expect(html).toContain('Run anyway');
+    expect(html).toContain('isn\'t commonly downloaded');
+    for (const href of ['index.html', 'lore.html', 'play.html', 'how-to.html']) expect(html).toContain(`href="${href}"`);
+  });
+
   it('site pages contain no emoji', () => {
-    for (const name of ['index.html', 'lore.html', 'how-to.html']) {
+    for (const name of ['index.html', 'lore.html', 'how-to.html', 'download.html']) {
       expect(read(name), name).not.toMatch(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
     }
   });

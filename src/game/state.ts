@@ -2,7 +2,9 @@ import type {
   IslandId, IslandState, PlayerState, SettingsState, OwnedCreature, PlacedBuilding,
 } from '../core/types';
 import { BACKUP_KEY, SAVE_KEY, SAVE_VERSION } from '../core/constants';
-import { ISLAND_IDS } from '../data/islands';
+import { ISLANDS, ISLAND_IDS } from '../data/islands';
+import { BUILDINGS } from '../data/buildings';
+import { footprintCells, isCellUnlocked } from '../core/grid';
 import { dayKey, uid } from '../core/rng';
 
 export function defaultSettings(): SettingsState {
@@ -33,10 +35,10 @@ export function newPlayerState(now: number = Date.now()): PlayerState {
   for (const id of ISLAND_IDS) islands[id] = emptyIslandState(id);
 
   const habitat: PlacedBuilding = {
-    uid: 'b_hab_start', defId: 'hab_grove', gridX: 5, gridY: 4, rotation: 0, level: 1, builtAt: now,
+    uid: 'b_hab_start', defId: 'hab_grove', gridX: 6, gridY: 5, rotation: 0, level: 1, builtAt: now,
   };
   const farm: PlacedBuilding = {
-    uid: 'b_farm_start', defId: 'farm_meadow', gridX: 2, gridY: 5, rotation: 0, level: 1, builtAt: now,
+    uid: 'b_farm_start', defId: 'farm_meadow', gridX: 3, gridY: 6, rotation: 0, level: 1, builtAt: now,
     farm: { plots: [null, null, null] },
   };
   islands.verdant.discovered = true;
@@ -90,6 +92,8 @@ export function migrateSave(raw: unknown): PlayerState | null {
   try {
     const fresh = newPlayerState();
     const data = raw as Partial<PlayerState>;
+    // Version 4 moved from a 12x12 grid to a 14x14 grid: old grid positions shift by +1 on both axes.
+    const oldGrid = typeof data.version === 'number' && data.version < 4;
     const out: PlayerState = {
       ...fresh,
       ...data,
@@ -117,7 +121,22 @@ export function migrateSave(raw: unknown): PlayerState | null {
     for (const id of ISLAND_IDS) {
       const isl = out.islands[id];
       if (!isl) { out.islands[id] = emptyIslandState(id); continue; }
-      out.islands[id] = { ...emptyIslandState(id), ...isl, buildings: isl.buildings ?? [], assignments: isl.assignments ?? {} };
+      const merged: IslandState = {
+        ...emptyIslandState(id), ...isl,
+        buildings: (isl.buildings ?? []).map((b) => (oldGrid ? { ...b, gridX: b.gridX + 1, gridY: b.gridY + 1 } : b)),
+        assignments: isl.assignments ?? {},
+      };
+      if (oldGrid) {
+        // Keep every saved building on unlocked land after the grid change.
+        const def = ISLANDS[id];
+        const locked = (b: PlacedBuilding) => {
+          const bd = BUILDINGS[b.defId];
+          return !!bd && footprintCells(b.gridX, b.gridY, bd.w, bd.h, b.rotation)
+            .some((c) => !isCellUnlocked(def, merged.expansions, c.x, c.y));
+        };
+        while (merged.expansions < def.land.expansions.length && merged.buildings.some(locked)) merged.expansions++;
+      }
+      out.islands[id] = merged;
     }
     // Drop assignments for creatures or habitats that no longer exist
     for (const id of ISLAND_IDS) {
@@ -125,6 +144,10 @@ export function migrateSave(raw: unknown): PlayerState | null {
       for (const [cuid, a] of Object.entries(isl.assignments)) {
         if (!out.creatures[cuid] || !isl.buildings.some((b) => b.uid === a.habitatUid)) delete isl.assignments[cuid];
       }
+    }
+    // Normalise jobs: only 'farmhand' is stored; unknown values are removed.
+    for (const c of Object.values(out.creatures)) {
+      if (c.job !== 'farmhand') delete c.job;
     }
     // Drop stage band entries for creatures that no longer exist or appear twice
     for (const id of ISLAND_IDS) {

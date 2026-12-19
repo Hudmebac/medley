@@ -100,6 +100,23 @@ export function stageApproach(cx: number, cz: number, rotation: number, halfDept
   return { x: cx + frontX * r, z: cz + frontZ * r };
 }
 
+/** Ground spot in front of a stage where a jam guest stands and dances (slot 0 = front row centre). */
+export function jamSpot(cx: number, cz: number, rotation: number, halfDepth: number, slot: number): { x: number; z: number; facing: number } {
+  const th = -rotation * Math.PI * 0.5;
+  const perRow = 6;
+  const s = Math.max(0, Math.floor(slot));
+  const row = Math.floor(s / perRow);
+  const col = s % perRow;
+  const across = (col / (perRow - 1)) * 2 - 1;
+  const lx = across * (halfDepth * 0.85 + row * 0.5);
+  const lz = halfDepth + CREATURE_PAD + 0.85 + row * 1.0 - Math.abs(across) * 0.35;
+  const cos = Math.cos(th);
+  const sin = Math.sin(th);
+  const x = cx + lx * cos + lz * sin;
+  const z = cz - lx * sin + lz * cos;
+  return { x, z, facing: Math.atan2(cx - x, cz - z) };
+}
+
 /** True when the point is inside the (not padded) rectangle. */
 export function insideRect(fp: Footprint, x: number, z: number): boolean {
   return x > fp.minX && x < fp.maxX && z > fp.minZ && z < fp.maxZ;

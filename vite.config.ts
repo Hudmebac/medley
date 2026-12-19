@@ -17,6 +17,7 @@ export default defineConfig({
         home: page('index.html'),
         play: page('play.html'),
         lore: page('lore.html'),
+        download: page('download.html'),
         howto: page('how-to.html'),
       },
     },

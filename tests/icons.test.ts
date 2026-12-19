@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { glyphNames, hasIcon, icon } from '../src/ui/icons';
+import { glyphNames, glyphPalette, hasIcon, icon } from '../src/ui/icons';
 import { ELEMENTS } from '../src/data/elements';
 import { FOODS } from '../src/data/foods';
 import { VOICE_STYLES } from '../src/data/voices';
@@ -27,6 +27,22 @@ describe('Helios icon set (sun-seal glyphs)', () => {
     }
     expect(icon('coin')).toContain('class="hx"');
     expect(icon('coin', 'lg')).toContain('class="hx lg"');
+  });
+
+  it('themes every glyph with a three-colour palette and coloured shapes', () => {
+    const names = glyphNames();
+    for (const n of names) {
+      const p = glyphPalette(n);
+      expect(p, n).toHaveLength(3);
+      for (const c of p) expect(c, n).toMatch(/^#[0-9a-f]{6}$/i);
+      const svg = icon(n);
+      expect(svg, n).toContain(`style="--i-a:${p[0]};--i-b:${p[1]};--i-s:${p[2]}"`);
+      expect(svg, n).toMatch(/class="(?:f|a|x|b|c|s|g)"/);
+    }
+    expect(new Set(names.map((n) => glyphPalette(n).join(','))).size).toBeGreaterThan(100);
+    expect(glyphPalette('coin')).toEqual(['#ffcc4d', '#ff9f1c', '#fff3b0']);
+    expect(glyphPalette('theme-experimental')).toEqual(glyphPalette('flask'));
+    expect(glyphPalette('🪙')).toEqual(glyphPalette('coin'));
   });
 
   it('gives every element, food, voice style and theme its own glyph', () => {

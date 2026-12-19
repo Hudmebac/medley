@@ -4,7 +4,7 @@ import { GeoLib, damp, lerpAngle, disposeTree } from './util';
 import { buildCreatureRig, type CreatureRig } from './creatureModel';
 import { STAGE_RAMP } from './collision';
 
-export type ReactionKind = 'sing' | 'happy' | 'celebrate' | 'feed' | 'pet' | 'levelup' | 'evolve';
+export type ReactionKind = 'sing' | 'happy' | 'celebrate' | 'feed' | 'pet' | 'levelup' | 'evolve' | 'work';
 
 export interface ActorOpts {
   stage: EvolutionStage;
@@ -19,7 +19,7 @@ export interface ActorOpts {
 }
 
 const REACT_DUR: Record<ReactionKind, number> = {
-  sing: 1.2, happy: 0.95, celebrate: 1.6, feed: 1.0, pet: 0.85, levelup: 1.3, evolve: 2.0,
+  sing: 1.2, happy: 0.95, celebrate: 1.6, feed: 1.0, pet: 0.85, levelup: 1.3, evolve: 2.0, work: 1.15,
 };
 
 function easeOutBack(x: number): number {
@@ -86,6 +86,7 @@ export class CreatureActor {
   private stageHalfDepth = 3;
   private stagePath: THREE.Vector2[] = [];
   private walkingStage = false;
+  private stageSpeed = 2.2;
   private leavingStage = false;
   private moveT = 0;
   private blocker: ((x: number, z: number) => boolean) | null = null;
@@ -206,8 +207,9 @@ export class CreatureActor {
    */
   setBandSpot(
     spot: { x: number; z: number; y: number; facing: number },
-    opts: { path: { x: number; z: number }[]; centerX: number; centerZ: number; halfDepth: number },
+    opts: { path: { x: number; z: number }[]; centerX: number; centerZ: number; halfDepth: number; speed?: number },
   ): void {
+    this.stageSpeed = opts.speed ?? 2.2;
     const same = this.stageTarget
       && Math.abs(this.stageTarget.x - spot.x) < 0.01
       && Math.abs(this.stageTarget.z - spot.z) < 0.01
@@ -273,7 +275,7 @@ export class CreatureActor {
 
     // ------------------------------------------------ walk to the stage along the path, then climb up
     if (this.walkingStage && this.stageTarget) {
-      const speed = (hungry ? 1.6 : 2.2) * Math.max(0.75, Math.min(1.25, rig.scale));
+      const speed = this.stageSpeed * (hungry ? 0.72 : 1) * Math.max(0.75, Math.min(1.25, rig.scale));
       let remaining = speed * d;
       while (remaining > 0 && this.stagePath.length) {
         const wp = this.stagePath[0];
@@ -425,6 +427,12 @@ export class CreatureActor {
         hop += Math.abs(Math.sin(p * Math.PI * 3)) * 0.42;
         raise = 1;
         mouth = Math.max(mouth, 0.8);
+      } else if (rk === 'work') {
+        const b = Math.abs(Math.sin(p * Math.PI * 2));
+        hop += b * 0.3;
+        sy -= b * 0.03;
+        raise = Math.max(raise, 0.9);
+        mouth = Math.max(mouth, 0.5);
       } else if (rk === 'feed') {
         const n = Math.abs(Math.sin(p * Math.PI * 5)) * (1 - p);
         sy *= 1 - n * 0.05;

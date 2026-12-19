@@ -77,13 +77,20 @@ describe('breeding eligibility', () => {
     }
   });
 
-  it('blocks two creatures of the same species (without a recipe)', () => {
+  it('Twin Song: two creatures of the same species make a different creature', () => {
     const hasSelfRecipe = RECIPES.some((r) => pairKey(r.parents[0], r.parents[1]) === pairKey('pipmoss', 'pipmoss'));
     expect(hasSelfRecipe).toBe(false);
     const el = getBreedEligibility('pipmoss', 'pipmoss', 'nest');
-    expect(el.ok).toBe(false);
-    expect(el.reason).toBe('same_species');
-    expect(el.candidates.length).toBe(0);
+    expect(el.ok).toBe(true);
+    expect(el.candidates.length).toBeGreaterThan(0);
+    expect(el.candidates.every((c) => c.childId !== 'pipmoss' && c.source === 'chorus')).toBe(true);
+    expect(el.leadId).toBeTruthy();
+    expect(el.leadId).not.toBe('pipmoss');
+    for (const c of el.candidates) {
+      expect(CREATURES[c.childId].elements).toEqual(['nature']);
+      expect(CREATURES[c.childId].unlock.method).not.toBe('event');
+    }
+    expect(el.candidates.reduce((s, c) => s + c.probability, 0)).toBeCloseTo(1, 5);
   });
 
   it('returns a helpful reason for an incompatible pair', () => {
@@ -108,7 +115,7 @@ describe('breeding eligibility', () => {
         const union = new Set([...a.elements, ...b.elements]);
         if (union.size !== 3) continue;
         if (RECIPES.some((r) => pairKey(r.parents[0], r.parents[1]) === pairKey(a.id, b.id))) continue;
-        const triple = CREATURE_LIST.find((d) => d.unlock.method !== 'event' && d.elements.length === 3 && d.elements.every((e) => union.has(e)));
+        const triple = CREATURE_LIST.find((d) => d.unlock.method !== 'event' && d.id !== a.id && d.id !== b.id && d.elements.length === 3 && d.elements.every((e) => union.has(e)));
         if (!triple || RARITY_RANK[triple.rarity] > RARITY_RANK['epic']) continue;
         found = { a: a.id, b: b.id, triple: triple.id };
         break;
@@ -140,8 +147,193 @@ describe('breeding eligibility', () => {
     for (const sid of Object.keys(BREED_STRUCTURES) as BreedStructureId[]) {
       const el = getBreedEligibility('pipmoss', 'thumpot', sid);
       if (!el.ok) continue;
-      for (const c of el.candidates) expect(BREED_STRUCTURES[sid]).toBeTruthy();
+      for (const c of el.candidates) {
+        expect(RARITY_RANK[CREATURES[c.childId].rarity], `${sid} -> ${c.childId}`).toBeLessThanOrEqual(RARITY_RANK[BREED_STRUCTURES[sid].maxRarity]);
+      }
     }
+  });
+});
+
+describe('breeding dynamics', () => {
+  it('every ordered pair of base species has a distinct, non-parent child in the Celestial Portal', () => {
+    const base = CREATURE_LIST.filter((c) => c.unlock.method !== 'event');
+    const leads = new Set<string>();
+    let pairs = 0;
+    for (const a of base) {
+      for (const b of base) {
+        const el = getBreedEligibility(a.id, b.id, 'portal');
+        expect(el.ok, `${a.id} x ${b.id}`).toBe(true);
+        expect(el.candidates.length, `${a.id} x ${b.id}`).toBeGreaterThan(0);
+        expect(new Set(el.candidates.map((c) => c.childId)).size, `${a.id} x ${b.id}`).toBe(el.candidates.length);
+        for (const c of el.candidates) {
+          expect(c.childId, `${a.id} x ${b.id}`).not.toBe(a.id);
+          expect(c.childId, `${a.id} x ${b.id}`).not.toBe(b.id);
+          expect(CREATURES[c.childId].unlock.method, `${a.id} x ${b.id}`).not.toBe('event');
+          expect(RARITY_RANK[CREATURES[c.childId].rarity], `${a.id} x ${b.id}`).toBeLessThanOrEqual(RARITY_RANK[BREED_STRUCTURES.portal.maxRarity]);
+        }
+        const sum = el.candidates.reduce((s, c) => s + c.probability, 0);
+        expect(Math.abs(sum - 1)).toBeLessThan(1e-9);
+        expect(el.candidates[0].isLead).toBe(true);
+        expect(el.candidates[0].childId).toBe(el.leadId);
+        expect(el.leadId).not.toBe(a.id);
+        expect(el.leadId).not.toBe(b.id);
+        leads.add(el.leadId!);
+        pairs++;
+      }
+    }
+    expect(pairs).toBe(base.length * base.length);
+    // Every base species is the lead child of at least one pairing.
+    expect(leads.size).toBe(base.length);
+  });
+
+  it('Twin Song works for every base species and gives a different creature within the structure cap', () => {
+    const base = CREATURE_LIST.filter((c) => c.unlock.method !== 'event');
+    for (const sp of base) {
+      const el = getBreedEligibility(sp.id, sp.id, 'portal');
+      expect(el.ok, sp.id).toBe(true);
+      expect(el.candidates.length, sp.id).toBeGreaterThan(0);
+      const lead = el.candidates.find((c) => c.isLead);
+      expect(lead, sp.id).toBeTruthy();
+      expect(lead!.childId, sp.id).not.toBe(sp.id);
+      expect(lead!.source, sp.id).toBe('chorus');
+      expect(lead!.probability, sp.id).toBeGreaterThan(0.7);
+      for (const c of el.candidates) {
+        expect(c.childId, sp.id).not.toBe(sp.id);
+        expect(c.source, sp.id).toBe('chorus');
+        expect(RARITY_RANK[CREATURES[c.childId].rarity], `${sp.id} -> ${c.childId}`).toBeLessThanOrEqual(RARITY_RANK[BREED_STRUCTURES.portal.maxRarity]);
+      }
+    }
+    // Triple-element parents need a fusion-capable structure, even for a Twin Song.
+    expect(getBreedEligibility('antleroot', 'antleroot', 'nest').reason).toBe('needs_fusion');
+    const fusion = getBreedEligibility('antleroot', 'antleroot', 'fusion');
+    expect(fusion.ok).toBe(true);
+    expect(fusion.leadId).toBe('verdspire');
+    const pip = getBreedEligibility('pipmoss', 'pipmoss', 'nest');
+    expect(pip.ok).toBe(true);
+    for (const c of pip.candidates) expect(CREATURES[c.childId].elements).toEqual(['nature']);
+  });
+
+  it('swapping the two slots changes the lead child for the same pool and nearly all pairs with a choice', () => {
+    const base = CREATURE_LIST.filter((c) => c.unlock.method !== 'event');
+    let samePoolMulti = 0;
+    let bothMulti = 0;
+    let leadDiff = 0;
+    for (const a of base) {
+      for (const b of base) {
+        if (a.id >= b.id) continue;
+        const ab = getBreedEligibility(a.id, b.id, 'portal');
+        const ba = getBreedEligibility(b.id, a.id, 'portal');
+        if (!ab.ok || !ba.ok) continue;
+        const sa = ab.candidates.map((c) => c.childId).sort().join(',');
+        const sb = ba.candidates.map((c) => c.childId).sort().join(',');
+        if (sa === sb && ab.candidates.length >= 2) {
+          samePoolMulti++;
+          expect(ab.leadId, `${a.id} x ${b.id}`).not.toBe(ba.leadId);
+        }
+        if (ab.candidates.length >= 2 && ba.candidates.length >= 2) {
+          bothMulti++;
+          if (ab.leadId !== ba.leadId) leadDiff++;
+        }
+      }
+    }
+    expect(samePoolMulti).toBeGreaterThan(300);
+    expect(bothMulti).toBeGreaterThan(1000);
+    expect(leadDiff / bothMulti).toBeGreaterThan(0.98);
+    // Concrete starter example: Pipmoss x Thumpot and the swapped pair lead with different voices.
+    const pipA = getBreedEligibility('pipmoss', 'thumpot', 'nest');
+    const pipB = getBreedEligibility('thumpot', 'pipmoss', 'nest');
+    expect(pipA.leadId).toBe('shroomba');
+    expect(pipB.leadId).toBe('thornquill');
+  });
+
+  it('wild chords fold down to simpler songs and depend on slot order', () => {
+    // Pipmoss (nature) + Heliarch (light, cosmic, magic) has a four-element chord.
+    const ab = getBreedEligibility('pipmoss', 'heliarch', 'portal');
+    const ba = getBreedEligibility('heliarch', 'pipmoss', 'portal');
+    expect(ab.ok).toBe(true);
+    expect(ba.ok).toBe(true);
+    expect(ab.union.length).toBe(4);
+    expect(ab.union).toEqual(['nature', 'light', 'cosmic', 'magic']);
+    expect(ba.union).toEqual(['light', 'cosmic', 'magic', 'nature']);
+    expect(ab.leadId).toBe('sunlark');
+    expect(ba.leadId).toBe('astralyn');
+    expect(ab.candidates.every((c) => c.source === 'fold')).toBe(true);
+    expect(ba.candidates.every((c) => c.source === 'fold')).toBe(true);
+    for (const c of ab.candidates) {
+      expect(c.childId).not.toBe('pipmoss');
+      expect(c.childId).not.toBe('heliarch');
+      expect(CREATURES[c.childId].elements.length).toBeLessThan(ab.union.length);
+    }
+    // Four-element chords and triple parents stay behind the Fusion Chamber gate.
+    expect(getBreedEligibility('pipmoss', 'heliarch', 'nest').reason).toBe('needs_fusion');
+    expect(getBreedEligibility('pipmoss', 'antleroot', 'nest').reason).toBe('needs_fusion');
+    // Galeep + Zephyrin are the two common air creatures, so their exact chord only contains parents.
+    // The echo fallback finds another air voice in a better structure, with a compact pool.
+    const echo = getBreedEligibility('galeep', 'zephyrin', 'portal');
+    expect(echo.ok).toBe(true);
+    expect(echo.candidates.length).toBeLessThanOrEqual(6);
+    expect(echo.leadId).not.toBe('galeep');
+    expect(echo.leadId).not.toBe('zephyrin');
+  });
+
+  it('ordered counter-songs lead only in their written slot order', () => {
+    const ordered = RECIPES.filter((r) => r.ordered);
+    expect(ordered.length).toBeGreaterThanOrEqual(12);
+    for (const r of ordered) {
+      const structure = r.structures?.[0] ?? 'portal';
+      const events = r.eventId ? [r.eventId] : [];
+      const forward = getBreedEligibility(r.parents[0], r.parents[1], structure, events);
+      expect(forward.ok, r.id).toBe(true);
+      expect(forward.leadId, r.id).toBe(r.child);
+      const lead = forward.candidates.find((c) => c.isLead)!;
+      expect(lead.source, r.id).toBe('recipe');
+      expect(lead.recipeId, r.id).toBe(r.id);
+      expect(lead.probability, r.id).toBeGreaterThan(0.8);
+      for (const c of forward.candidates) {
+        expect(c.childId, r.id).not.toBe(r.parents[0]);
+        expect(c.childId, r.id).not.toBe(r.parents[1]);
+        expect(RARITY_RANK[CREATURES[c.childId].rarity], r.id).toBeLessThanOrEqual(RARITY_RANK[BREED_STRUCTURES[structure].maxRarity]);
+      }
+      // The reverse slot order does not use this recipe (another counter-song or the natural chord leads).
+      const reverse = getBreedEligibility(r.parents[1], r.parents[0], structure, events);
+      expect(reverse.ok, r.id).toBe(true);
+      expect(reverse.candidates.some((c) => c.recipeId === r.id), r.id).toBe(false);
+    }
+    // A + ABA = C examples from the counter-song table.
+    expect(getBreedEligibility('pipmoss', 'antleroot', 'fusion').leadId).toBe('duskfiddle');
+    expect(getBreedEligibility('antleroot', 'pipmoss', 'fusion').leadId).toBe('elderbark');
+    expect(getBreedEligibility('thumpot', 'solmane', 'fusion').leadId).toBe('dawndrum');
+    expect(getBreedEligibility('solmane', 'thumpot', 'fusion').leadId).toBe('ashmane');
+  });
+
+  it('structure caps and three-element gates hold for lead and surprise candidates', () => {
+    const pairs: [string, string][] = [['pipmoss', 'thumpot'], ['pipmoss', 'pipmoss'], ['antleroot', 'antleroot'], ['pipmoss', 'antleroot'], ['pipmoss', 'heliarch']];
+    for (const sid of Object.keys(BREED_STRUCTURES) as BreedStructureId[]) {
+      const s = BREED_STRUCTURES[sid];
+      for (const [a, b] of pairs) {
+        const el = getBreedEligibility(a, b, sid, []);
+        if (!el.ok) continue;
+        for (const c of el.candidates) {
+          const def = CREATURES[c.childId];
+          expect(RARITY_RANK[def.rarity], `${sid} ${a} x ${b} -> ${c.childId}`).toBeLessThanOrEqual(RARITY_RANK[s.maxRarity]);
+          if (def.elements.length >= 3) expect(!!s.allowsTriple, `${sid} ${a} x ${b} -> ${c.childId}`).toBe(true);
+        }
+      }
+    }
+    const nestPip = getBreedEligibility('pipmoss', 'pipmoss', 'nest');
+    expect(nestPip.ok).toBe(true);
+    expect(nestPip.candidates.every((c) => RARITY_RANK[CREATURES[c.childId].rarity] <= RARITY_RANK[BREED_STRUCTURES.nest.maxRarity])).toBe(true);
+  });
+
+  it('unknown parents give an incompatible reason and the same order stays deterministic', () => {
+    const bad = getBreedEligibility('pipmoss', 'not-a-creature', 'nest');
+    expect(bad.ok).toBe(false);
+    expect(bad.reason).toBe('incompatible');
+    expect(bad.candidates.length).toBe(0);
+    const a = getBreedEligibility('pipmoss', 'thumpot', 'nest');
+    const b = getBreedEligibility('pipmoss', 'thumpot', 'nest');
+    expect(a.leadId).toBe(b.leadId);
+    expect(a.candidates).toEqual(b.candidates);
   });
 });
 
@@ -159,7 +351,8 @@ describe('breeding outcome & timers', () => {
   });
 
   it('pickBreedOutcome returns null for a blocked pair', () => {
-    expect(pickBreedOutcome('pipmoss', 'pipmoss', 'nest', [], mulberry32(1))).toBeNull();
+    expect(pickBreedOutcome('pipmoss', 'antleroot', 'nest', [], mulberry32(1))).toBeNull();
+    expect(pickBreedOutcome('not-a-creature', 'pipmoss', 'nest', [], mulberry32(1))).toBeNull();
   });
 
   it('pending pair message names the offspring only when the player knows it', () => {
@@ -175,39 +368,48 @@ describe('breeding outcome & timers', () => {
     expect(unknown).toMatch(/Hatch/);
   });
 
-  it('parent order changes the chances: A x B differs from B x A', () => {
+  it('parent order changes the lead child: A x B differs from B x A', () => {
     const base = CREATURE_LIST.filter((c) => c.unlock.method !== 'event');
     let pair: { a: string; b: string } | null = null;
     for (const a of base) {
       for (const b of base) {
         if (a.id === b.id) continue;
-        const el = getBreedEligibility(a.id, b.id, 'portal');
-        if (el.ok && el.candidates.length >= 2) { pair = { a: a.id, b: b.id }; break; }
+        const ab = getBreedEligibility(a.id, b.id, 'portal');
+        const ba = getBreedEligibility(b.id, a.id, 'portal');
+        if (!ab.ok || !ba.ok || ab.candidates.length < 2 || ba.candidates.length < 2) continue;
+        const sa = ab.candidates.map((c) => c.childId).sort().join(',');
+        const sb = ba.candidates.map((c) => c.childId).sort().join(',');
+        if (sa === sb) { pair = { a: a.id, b: b.id }; break; }
       }
       if (pair) break;
     }
     expect(pair).toBeTruthy();
-    const odds = (el: ReturnType<typeof getBreedEligibility>) => Object.fromEntries(el.candidates.map((c) => [c.childId, c.probability]));
     const ab = getBreedEligibility(pair!.a, pair!.b, 'portal');
     const ba = getBreedEligibility(pair!.b, pair!.a, 'portal');
+    const odds = (el: ReturnType<typeof getBreedEligibility>) => Object.fromEntries(el.candidates.map((c) => [c.childId, c.probability]));
     const pab = odds(ab);
     const pba = odds(ba);
-    // Same pair, same species pool.
+    // Same pool from the same pair, but a different lead child when the slots swap.
+    expect(ab.leadId).toBeTruthy();
+    expect(ba.leadId).toBeTruthy();
+    expect(ab.leadId).not.toBe(ba.leadId);
     expect(Object.keys(pab).sort()).toEqual(Object.keys(pba).sort());
     // The same order always gives the same chances.
     expect(odds(getBreedEligibility(pair!.a, pair!.b, 'portal'))).toEqual(pab);
-    // Swapping A and B gives a different mix of chances.
     expect(Object.keys(pab).some((id) => Math.abs(pab[id] - pba[id]) > 1e-6)).toBe(true);
     for (const el of [ab, ba]) {
+      expect(el.candidates[0].childId).toBe(el.leadId);
+      expect(el.candidates[0].isLead).toBe(true);
+      expect(el.candidates[0].probability).toBeGreaterThan(0.7);
       for (const c of el.candidates) {
         expect(c.probability).toBeGreaterThan(0);
         expect(c.probability).toBeLessThan(1);
       }
       expect(Math.abs(el.candidates.reduce((s, c) => s + c.probability, 0) - 1)).toBeLessThan(1e-9);
     }
-    // With the same seed, the weighted pick can now land on a different child when the parents swap.
+    // With the same seed, the weighted pick can land on a different child when the parents swap.
     let differs = false;
-    for (let seed = 1; seed <= 20 && !differs; seed++) {
+    for (let seed = 1; seed <= 40 && !differs; seed++) {
       differs = pickBreedOutcome(pair!.a, pair!.b, 'portal', [], mulberry32(seed)) !== pickBreedOutcome(pair!.b, pair!.a, 'portal', [], mulberry32(seed));
     }
     expect(differs).toBe(true);

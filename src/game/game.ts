@@ -1,7 +1,7 @@
 import type {
   BuildingDef, ChannelSpec, ChannelState, CreatureDef, ElementId, GameEventMap, HatchEgg, IslandDef, IslandId,
   IslandMusicContext, IslandState, MusicSnapshot, OwnedCreature, PlacedBuilding, PlayerState, QuestDef, QuestMetric,
-  SavedSong, SettingsState, BreedJob, EvolutionStage, FoodDef, VoiceId, HarmonySetting,
+  SavedSong, SettingsState, BreedJob, EvolutionStage, FoodDef, VoiceId, HarmonySetting, CreatureJobId,
 } from '../core/types';
 import {
   AUTOSAVE_MS, GRID_SIZE, OFFLINE_CAP_SECONDS, TICK_MS,
@@ -15,6 +15,7 @@ import { BREED_STRUCTURES, BUILDINGS } from '../data/buildings';
 import { CREATURES, CREATURE_LIST, RARITY_RANK } from '../data/creatures';
 import { ELEMENTS } from '../data/elements';
 import { FOODS } from '../data/foods';
+import { FARMHAND_COINS_PER_CROP, creatureJobId, singsInChoir } from '../data/jobs';
 import {
   BLOCK_MESSAGES, breedCost, breedDuration, breedTimeMult, discoverBonusCoins, discoverBonusGems, getBreedEligibility, hatchDuration,
   hatchTimeMult, pendingPairMessage, pickBreedOutcome,
@@ -93,6 +94,9 @@ export class Game {
   private unsubAudio: (() => void) | null = null;
   private lastTickAt = 0;
   private audioKey = '';
+  /** Bandstand jam: last seen live state and a manual jam start time (not saved). */
+  private jamActive = false;
+  private jamStartAt = 0;
   private notifiedReady = new Set<string>();
   private notifiedQuests = new Set<string>();
   private lastSnapshotBar = -1;
@@ -142,6 +146,8 @@ export class Game {
     if (!island.styleId) island.styleId = def.music.styles[0].id;
     this.applySettingsToSystems();
     await this.renderer.loadIsland(def, island, this.renderOpts());
+    this.jamStartAt = 0;
+    this.jamActive = this.stageJam(now).active;
     this.refreshScene();
     this.syncAudio(true);
     this.tickMusicTracking(def.music.styles.find((s) => s.id === island.styleId)?.theme ?? def.music.theme);
@@ -282,6 +288,11 @@ export class Game {
       }
     }
     for (const b of isl.buildings) this.processBuildingTimers(b, isl, def, now);
+    for (const id of ISLAND_IDS) {
+      const other = this.state.islands[id];
+      if (other?.discovered) this.processFarmhands(other, now, id === isl.id);
+    }
+    this.syncJam(now);
     this.syncTokenBadges();
     this.refreshAchievements(now);
     this.state.lastSeenAt = now;
@@ -417,6 +428,8 @@ export class Game {
       for (const [cuid] of occ) {
         const c = this.state.creatures[cuid];
         if (!c) continue;
+        // Farmhands do not sing in the choir, so they get no voice channel.
+        if (!singsInChoir(c)) continue;
         const cdef = CREATURES[c.speciesId];
         if (!cdef) continue;
         out.push({
@@ -451,7 +464,8 @@ export class Game {
   }
 
   private computeMix(specs: ChannelSpec[]): ChannelState[] {
-    const anyCreatureSolo = this.soloChannel !== null && this.soloChannel.startsWith('cr_');
+    // During a bandstand jam only the creatures' own voices play; the backing band and ambience rest.
+    const jam = !this.override && this.stageJam().active;
     return specs.map((s) => {
       let mute = false;
       let volume = 1;
@@ -463,8 +477,9 @@ export class Game {
         mute = !!this.state.flags[`mute_${s.id}`];
         volume = this.mixVolumes[s.id] ?? 1;
       }
-      const solo = this.soloChannel === s.id;
-      const audible = !mute && (this.soloChannel === null || solo);
+      if (jam && s.kind !== 'creature') mute = true;
+      const solo = !jam && this.soloChannel === s.id;
+      const audible = !mute && (jam || this.soloChannel === null || solo);
       return { id: s.id, name: s.name, kind: s.kind, mute, solo, volume, pan: 0, audible } as ChannelState & { audible: boolean };
     });
   }
@@ -587,6 +602,10 @@ export class Game {
         bands.set(u, { uid: b.uid, slot: i });
       });
     }
+    // Bandstand jam: every creature on the island that is not in a band gathers in front of the bandstand.
+    const jam = this.stageJam();
+    const jamUid = jam.active && jam.stage ? jam.stage.uid : null;
+    let jamSlot = 0;
     // creatures that live on this island, plus band members that are still in the collection
     const uids = new Set<string>([...Object.keys(isl.assignments), ...bands.keys()]);
     const out: RenderCreature[] = [];
@@ -595,11 +614,13 @@ export class Game {
       if (!c) continue;
       const a = isl.assignments[cuid];
       const chId = `cr_${cuid}`;
-      const audible = this.override === null && !c.muted && (this.soloChannel === null || this.soloChannel === chId);
+      const audible = this.override === null && singsInChoir(c) && !c.muted && (this.soloChannel === null || this.soloChannel === chId);
       const band = bands.get(cuid);
+      const guest = !!jamUid && !band;
       out.push({
         uid: cuid, speciesId: c.speciesId, stage: c.stage, level: c.level, habitatUid: a?.habitatUid ?? null, slot: a?.slot ?? 0,
         bandUid: band?.uid ?? null, bandSlot: band?.slot ?? 0,
+        jamUid: guest ? jamUid : null, jamSlot: guest ? jamSlot++ : 0,
         skinId: c.skinId, playing: audible, hunger: c.hunger, happiness: c.happiness, name: c.nickname || CREATURES[c.speciesId]?.name,
       });
     }
@@ -635,7 +656,9 @@ export class Game {
     this.selection = null;
     this.renderer.setPlacement(null);
     this.renderer.setSelected(null);
+    this.jamStartAt = 0;
     await this.renderer.loadIsland(def, isl, this.renderOpts());
+    this.jamActive = this.stageJam().active;
     this.refreshScene();
     this.highlightExpansion();
     this.syncAudio(true);
@@ -1089,6 +1112,94 @@ export class Game {
 
   // ------------------------------------------------------------------ building timers
 
+  /** Farmhands on an island. Set includeBusy to also list ones that are breeding. */
+  farmhandsOnIsland(islandId: IslandId = this.state.activeIsland, includeBusy = false): OwnedCreature[] {
+    const isl = this.state.islands[islandId];
+    if (!isl) return [];
+    const busy = includeBusy ? undefined : this.busyCreatureUids();
+    return R.farmhandsOnIsland(isl, this.state.creatures, busy)
+      .map((u) => this.state.creatures[u])
+      .filter((c): c is OwnedCreature => !!c);
+  }
+
+  /**
+   * Farmhands on an island tend every Food building (crop farms and kitchens): ready crops and meals are harvested,
+   * crops are replanted, empty farm plots are sown, empty kitchen plots start meals when the basket has the
+   * ingredients, and every harvested crop or meal earns bonus coins. Runs on every tick for each discovered island.
+   */
+  private processFarmhands(isl: IslandState, now: number, announce: boolean): boolean {
+    let hasCandidate = false;
+    for (const cuid of Object.keys(isl.assignments)) {
+      if (this.state.creatures[cuid]?.job === 'farmhand') { hasCandidate = true; break; }
+    }
+    if (!hasCandidate) return false;
+    const foodFarms = isl.buildings.filter((b) => b.farm && R.isFoodFarm(BUILDINGS[b.defId]));
+    if (foodFarms.length === 0) return false;
+    const hands = R.farmhandsOnIsland(isl, this.state.creatures, this.busyCreatureUids());
+    const worker = hands.length ? this.state.creatures[hands[0]] : null;
+    if (!worker) return false;
+    const silo = R.siloYieldBonus(isl);
+    let harvested = 0;
+    let sowedPlots = 0;
+    const got: Record<string, number> = {};
+    const collected: Record<string, number> = {};
+    const started: Record<string, number> = {};
+    let burstUid = '';
+    let acted = false;
+    for (const b of foodFarms) {
+      const def = BUILDINGS[b.defId];
+      const farm = b.farm;
+      if (!def?.farm || !farm) continue;
+      const plan = R.farmhandTend(def, b, this.state.foods, now, silo);
+      if (!plan) continue;
+      acted = true;
+      // Add harvested food to the basket first, so a kitchen can cook with crops gathered in the same tick.
+      for (const h of plan.harvested) {
+        this.state.foods[h.cropId] = (this.state.foods[h.cropId] ?? 0) + h.amount;
+        if (FOODS[h.cropId]?.kind === 'meal') collected[h.cropId] = (collected[h.cropId] ?? 0) + h.amount;
+        else got[h.cropId] = (got[h.cropId] ?? 0) + h.amount;
+        harvested += h.amount;
+        if (!burstUid) burstUid = b.uid;
+      }
+      for (const [fid, n] of Object.entries(plan.used)) {
+        this.state.foods[fid] = (this.state.foods[fid] ?? 0) - n;
+      }
+      for (const s of plan.sowed) {
+        farm.plots[s.plotIndex] = { cropId: s.cropId, plantedAt: now, readyAt: now + R.plotDurationSeconds(s.cropId) * 1000 };
+        if (FOODS[s.cropId]?.kind === 'meal') started[s.cropId] = (started[s.cropId] ?? 0) + 1;
+        else sowedPlots++;
+      }
+    }
+    if (!acted) return false;
+    this.state.foods = Object.fromEntries(Object.entries(this.state.foods).filter(([, n]) => n > 0));
+    const bonus = R.farmhandBonusCoins(harvested);
+    if (bonus > 0) {
+      this.state.resources.coins += bonus;
+      this.state.stats.totalCoinsCollected += bonus;
+      this.bumpProgress('collect_coins', { delta: bonus });
+    }
+    if (harvested > 0) this.gainPlayerXp(Math.min(20, Math.ceil(harvested / 2)));
+    if (announce) {
+      const cdef = CREATURES[worker.speciesId];
+      const workerName = worker.nickname || cdef?.name || 'Farmhand';
+      const list = (m: Record<string, number>) => Object.entries(m).map(([fid, n]) => `${n} ${FOODS[fid]?.name ?? fid}`).join(', ');
+      const parts: string[] = [];
+      const harvestBits: string[] = [];
+      if (Object.keys(got).length > 0) harvestBits.push(`harvested ${list(got)}`);
+      if (Object.keys(collected).length > 0) harvestBits.push(`collected ${list(collected)}`);
+      if (harvestBits.length > 0) parts.push(`${harvestBits.join(' and ')}${bonus > 0 ? ` (+${bonus} coins)` : ''}`);
+      if (sowedPlots > 0) parts.push(`sowed ${sowedPlots} plot${sowedPlots === 1 ? '' : 's'}`);
+      if (Object.keys(started).length > 0) parts.push(`started ${list(started)}`);
+      this.toast(`${workerName} ${parts.join(' · ')}!`, 'good', 'basket');
+      this.audio.playSfx(harvested > 0 ? 'coin' : 'pop');
+      this.refreshScene();
+      this.renderer.react(worker.uid, 'work');
+      if (burstUid) this.renderer.coinBurst?.(burstUid);
+    }
+    this.saveNow();
+    return true;
+  }
+
   private processBuildingTimers(b: PlacedBuilding, isl: IslandState, defIsland: IslandDef, now: number): void {
     void defIsland;
     if (b.breed) {
@@ -1181,16 +1292,7 @@ export class Game {
 
   /** Check whether the player has the ingredients (if any) to plant a recipe. */
   canPlantRecipe(recipeId: string): boolean {
-    const food = FOODS[recipeId];
-    if (!food) return false;
-    const need = R.foodIngredients(recipeId);
-    if (need.length === 0) return true;
-    const have: Record<string, number> = { ...this.state.foods };
-    for (const ing of need) {
-      if ((have[ing.foodId] ?? 0) < ing.count) return false;
-      have[ing.foodId] -= ing.count;
-    }
-    return true;
+    return R.canMakeRecipe(recipeId, this.state.foods);
   }
 
   plantPlot(uidVal: string, plotIndex: number, recipeId: string): boolean {
@@ -1237,6 +1339,34 @@ export class Game {
       }
     }
     return planted;
+  }
+
+  /** Give a creature a job. 'singer' clears the stored job; 'farmhand' enables crop work on its home island. */
+  setCreatureJob(uidVal: string, job: CreatureJobId): boolean {
+    const c = this.state.creatures[uidVal];
+    if (!c) return false;
+    if (job !== 'singer' && job !== 'farmhand') return false;
+    if (creatureJobId(c) === job) return false;
+    if (job === 'singer') delete c.job; else c.job = job;
+    // A Farmhand is not in the choir: drop any solo on its voice and re-mix at once.
+    if (this.soloChannel === `cr_${c.uid}`) this.soloChannel = null;
+    const cdef = CREATURES[c.speciesId];
+    const name = c.nickname || cdef?.name || 'Creature';
+    if (job === 'farmhand') {
+      const a = this.assignmentOf(c.uid);
+      const quiet = `${name} no longer sings in the choir.`;
+      if (a) this.toast(`${name} is now a Farmhand on ${ISLANDS[a.islandId].name}! Empty plots are sown, crops and meals are harvested and kitchens cook (+${FARMHAND_COINS_PER_CROP} coin per crop or meal). ${quiet}`, 'good', 'sprout');
+      else this.toast(`${name} is now a Farmhand! Give them a home on an island to start tending farms. ${quiet}`, 'good', 'sprout');
+    } else {
+      this.toast(`${name} is now a Singer — back in the island choir.`, 'info', 'mic');
+    }
+    this.audio.playSfx('confirm');
+    this.refreshScene();
+    this.audioKey = '';
+    this.syncAudio(true);
+    this.saveNow();
+    this.emitState();
+    return true;
   }
 
   harvestBuilding(uidVal: string): number {
@@ -1406,7 +1536,7 @@ export class Game {
     if (!b) return { ok: false, message: 'Pick a breeding structure first.' };
     const def = BUILDINGS[b.defId];
     if (!def?.breedStructure) return { ok: false, message: 'That building cannot breed.' };
-    if (parentA === parentB) return { ok: false, message: 'Pick two different creatures.' };
+    if (parentA === parentB) return { ok: false, message: 'Pick two different creatures (two of the same species is fine).' };
     const a = this.state.creatures[parentA];
     const bb = this.state.creatures[parentB];
     if (!a || !bb) return { ok: false, message: 'Pick two creatures.' };
@@ -1753,6 +1883,51 @@ export class Game {
         if (b.band.length === 0) delete b.band;
       }
     }
+  }
+
+  // ------------------------------------------------------------------ bandstand jam
+
+  /** Bandstand jam state for the active island: automatic every 3 min, or started with Start jam now. */
+  stageJam(now = Date.now()): { stage: PlacedBuilding | null; active: boolean; nextAt: number; secondsLeft: number } {
+    if (!this.state) return { stage: null, active: false, nextAt: 0, secondsLeft: 0 };
+    const stage = R.stageBuilding(this.island());
+    if (!stage) return { stage: null, active: false, nextAt: 0, secondsLeft: 0 };
+    const timing = R.stageJamTiming(stage, now);
+    const forcedEnd = this.jamStartAt > 0 ? this.jamStartAt + R.STAGE_JAM_DURATION_SEC * 1000 : 0;
+    const forced = now < forcedEnd;
+    const active = timing.active || forced;
+    const endsAt = Math.max(timing.active ? timing.endsAt : 0, forced ? forcedEnd : 0);
+    return { stage, active, nextAt: timing.nextAt, secondsLeft: active ? Math.max(0, Math.ceil((endsAt - now) / 1000)) : 0 };
+  }
+
+  /** Start a bandstand jam right now. False when there is no bandstand or a jam is already live. */
+  startStageJam(now = Date.now()): boolean {
+    if (!this.state) return false;
+    const jam = this.stageJam(now);
+    if (!jam.stage || jam.active) return false;
+    this.jamStartAt = now;
+    this.audio.playSfx('confirm');
+    this.refreshScene();
+    this.audioKey = '';
+    this.syncAudio(true);
+    this.emitState();
+    return true;
+  }
+
+  /** Watch for jam start/end: gather or release the creatures, switch the mix and announce the jam. */
+  private syncJam(now: number): void {
+    if (!this.state) return;
+    const active = this.stageJam(now).active;
+    if (active === this.jamActive) return;
+    this.jamActive = active;
+    if (active) {
+      const stage = R.stageBuilding(this.island());
+      const def = stage ? BUILDINGS[stage.defId] : null;
+      this.toast(`Bandstand Jam! All creatures are meeting at the ${def?.name ?? 'bandstand'} and playing their own music.`, 'good', 'stage');
+    }
+    this.refreshScene();
+    this.audioKey = '';
+    this.syncAudio(true);
   }
 
   unassignCreature(creatureUid: string): boolean {

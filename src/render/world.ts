@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { IslandDef, IslandState } from '../core/types';
 import { cellOrder, unlockedCells } from '../core/grid';
 import { hashString, mulberry32 } from '../core/rng';
-import { GeoLib, stdMat, glowMat, basicMat, part, clamp, lerp, disposeTree } from './util';
+import { GeoLib, stdMat, glowMat, basicMat, part, clamp, lerp, disposeTree, HALF_EXTENT, cellCenterX, cellCenterZ } from './util';
 import { DriftField, type DriftConfig } from './effects';
 
 /** Signed distance to a rounded rectangle centred at origin (2D, x/z). */
@@ -664,7 +664,7 @@ export class IslandWorld {
         const a = rnd() * Math.PI * 2;
         const c = Math.abs(Math.cos(a));
         const s = Math.abs(Math.sin(a));
-        const d = 12 / Math.max(c, s, 0.0001);
+        const d = HALF_EXTENT / Math.max(c, s, 0.0001);
         const rb = boundaryR(a, 16.7, 5.2, margin);
         const hi = Math.min(rb, 19.2);
         if (hi - d < 0.55) continue;
@@ -716,7 +716,7 @@ export class IslandWorld {
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2 + 0.7 + rnd() * 0.4;
         const rb = boundaryR(a, 16.7, 5.2, 1.1);
-        const d = 12 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)), 0.0001);
+        const d = HALF_EXTENT / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)), 0.0001);
         if (rb - d < 1.2) continue;
         const r = Math.min(rb, d + 1.3);
         const x = Math.cos(a) * r;
@@ -909,8 +909,8 @@ export class IslandWorld {
     const wildMat = stdMat(new THREE.Color(pal.ground).multiplyScalar(0.7), { rough: 1, transparent: true, opacity: 0.4, depthWrite: false });
     for (let i = unlockedCount; i < order.length; i++) {
       const cell = order[i];
-      const cellCx = (cell.x + 0.5) * 2 - 12;
-      const cellCz = (cell.y + 0.5) * 2 - 12;
+      const cellCx = cellCenterX(cell.x);
+      const cellCz = cellCenterZ(cell.y);
       // darker wild grass patch so locked land looks clearly different from open land
       const patch = new THREE.Mesh(geo.roundedSquare(0.2), wildMat);
       patch.rotation.x = -Math.PI / 2;

@@ -7,7 +7,7 @@
 | What | Where | How |
 |---|---|---|
 | Creatures (129 species x 6 evolution stages) | `src/render/creatureModel.ts`, `creatureParts.ts`, `creatures.ts` | Geometry built from primitives (spheres, capsules, cones, lathes, tubes) per archetype and body plan; colours, sizes and parts come from each creature's `model` block in `src/data/creatures/`. Every creature has cheek blush, a soft contact shadow, eye shine, blink, look, mouth and limb motion, and a gentle head bob. |
-| Buildings (47 types) | `src/render/buildings.ts`, `buildingsA.ts`, `buildingsB.ts`, `buildingKit.ts` | Parametric builders per category (habitat, farm, generator, musical structure, decoration, breeding structure). A shared detail pass (`enhanceBuilding` in `buildings.ts`) adds a soft contact shadow and category props with gentle motion: tufts, flowers, crate and barrel, crystal and motes, banners and braziers, floating music notes, butterflies, toy blocks, lantern posts or rune stones. Farms add a fence (or glass door, stone steps, scarecrow, fruit trees), soil ridges, a watering can, crop tags and per-crop plant shapes (berries, corn cob, root, melon, crystal pears) with a ready sparkle. |
+| Buildings (47 types) | `src/render/buildings.ts`, `buildingsA.ts`, `buildingsB.ts`, `buildingKit.ts` | Parametric builders per category (habitat, farm, generator, musical structure, decoration, breeding structure). A shared detail pass (`enhanceBuilding` in `buildings.ts`) adds a soft contact shadow and category props with gentle motion: tufts, flowers, crate and barrel, crystal and motes, banners and braziers, floating music notes, butterflies, toy blocks, lantern posts or rune stones. Farms add a fence (or glass door, stone steps, scarecrow, fruit trees), soil ridges, a watering can, crop tags and per-crop plant shapes (berries, corn cob, root, melon, crystal pears) with a ready sparkle and a floating canvas food badge (procedural crop/meal icon with a small countdown while growing, or a larger bright ready badge). |
 | Islands, sky, water, terrain decoration, clouds, waterfalls, portals | `src/render/world.ts` | Per-island palette and feature list from `src/data/islands.ts`; custom shaders for sky dome, water, aurora and waterfalls. |
 | Selection rings, particles, coin pop effects, placement preview | `src/render/effects.ts`, `renderer.ts` | Simple meshes and sprites. |
 
@@ -26,6 +26,7 @@ There are no audio sample files. No third-party music or sound is used.
 
 - Colours, panels, icons: CSS in `src/styles.css`; icons are Unicode emoji and inline SVG (favicon in `index.html`).
 - Fonts: system font stacks only (Palatino/Georgia serif for display, Nunito/Segoe UI/Trebuchet for body where installed). No web fonts are downloaded.
+- App icon: `build/icon.ico` and `build/icon.png` are drawn in code by `tools/make-icon.mjs` (violet rounded tile, sun seal, ink music note, small sparkles). No bitmap source files; run `npm run icon` to regenerate them.
 
 ## Data-driven content
 
@@ -41,6 +42,7 @@ There are no audio sample files. No third-party music or sound is used.
 ## Third-party libraries
 
 - `three` 0.170 (MIT) — 3D rendering. Licence in `node_modules/three/LICENSE`.
+- Desktop and installer: Electron 45 (MIT) runs the built game in a native Windows window; electron-builder 26 (MIT) builds the NSIS installer. Both are devDependencies. The Electron runtime is bundled into the installer; the game itself ships no `node_modules` (Vite bundles Three.js).
 - Development only: Vite, TypeScript, vitest, puppeteer-core, @types/*.
 
 ## Originality statement

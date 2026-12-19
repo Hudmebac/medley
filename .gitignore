@@ -5,3 +5,8 @@ dist/
 Thumbs.db
 .vite/
 coverage/
+release/
+electron-builder.env
+*.pfx
+*.p12
+*.cer

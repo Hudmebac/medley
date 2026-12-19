@@ -16,12 +16,17 @@ Browser game built with Vite 6, TypeScript 5 (strict), Three.js 0.170 and the We
 | Unit tests | `npm test` (or `npx vitest run`) |
 | Single test file | `npx vitest run tests/breeding.test.ts` |
 | Smoke test (needs preview server) | `npm run preview` then `npm run smoke` |
+| Desktop app from source | `npm run desktop` (builds, then `electron .`) |
+| Windows installer | `npm run dist` (site build + icon + NSIS setup; uploads to GitHub Releases when `GITHUB_TOKEN` or `GH_TOKEN` is set) |
+| Upload existing installer | `npm run release` (uploads `release/Helios-Medley-Setup-<version>.exe` to the `v<version>` GitHub Release) |
+| Hidden desktop boot check | `HELIOS_DESKTOP_SMOKE=1 npx electron .` |
 
 On Windows use Git Bash with POSIX syntax. Start servers on `127.0.0.1` only. Put screenshots and browser profiles in the system temp folder, not in the repo.
 
 ## Architecture rules
 
-- **Pages:** the site is multi-page (`vite.config.ts` input). `index.html` is the static Home page (links to Lore, Play Game and How Tos), `lore.html` and `how-to.html` are static pages styled by `src/site.css`, and `play.html` is the game shell (`src/main.ts` + `src/styles.css`). Keep `play.html` as the only page that loads the game.
+- **Pages:** the site is multi-page (`vite.config.ts` input). `index.html` is the static Home page (links to Lore, Play Game, Download and How Tos), `download.html`, `lore.html` and `how-to.html` are static pages styled by `src/site.css`, and `play.html` is the game shell (`src/main.ts` + `src/styles.css`). Keep `play.html` as the only page that loads the game. Download buttons stay inline in the page content, never fixed in the bottom-right corner (the Netlify banner sits there).
+- **Desktop and installer:** `desktop/main.cjs` is the Electron shell (serves `dist/` over `app://helios/`; keep `contextIsolation`, `sandbox`, no Node in the page). `desktop/build-config.cjs` holds the NSIS options and signing switch; never commit certificates, `electron-builder.env`, tokens or `release/`. The installer link in `download.html` is the GitHub Release asset URL from `installerDownloadUrl()` in `tools/publish-installer.mjs` (`https://github.com/Hudmebac/medley/releases/latest/download/Helios-Medley-Setup.exe`); keep the asset name and the link in sync. The live site is built from GitHub, so the installer must be uploaded to the latest published release, not stored in the repo.
 - `src/core/` — shared contracts only (`types.ts`, `constants.ts`, `grid.ts`, `rng.ts`, `emitter.ts`, `services.ts`). No imports from `game`, `ui`, `render` or `audio`.
 - `src/data/` — pure content and pure content functions. No DOM, no Three.js, no Web Audio.
 - `src/game/rules.ts` — pure rules (feeding, coins, evolution, placement). Keep it free of side effects; add unit tests here first.
@@ -33,7 +38,7 @@ On Windows use Git Bash with POSIX syntax. Start servers on `127.0.0.1` only. Pu
 
 ## Conventions
 
-- Grid: 12x12, `GRID_CELL = 2`, world centre (−12..12). Cell centre `x = (gx + 0.5) * 2 − 12`. Building footprint top-left is at `gridX/gridY`; rotation swaps width and height.
+- Grid: 14x14, `GRID_CELL = 2`, world centre (−14..14). Cell centre `x = (gx + 0.5) * 2 − 14`. Unlock order in `cellOrder()`: central 8x8 (64 cells), then four 7x7 corner L plots of 33 cells each. Building footprint top-left is at `gridX/gridY`; rotation swaps width and height.
 - A creature lives on exactly one island at a time via `IslandState.assignments[creatureUid] = { habitatUid, slot }`. Unassigned = "in collection".
 - Breeding structure ids are `nest | chamber | fusion | temple | portal` (`BREED_STRUCTURES`); building def ids are `breed_nest`, `breed_chamber`, ... (`BUILDINGS[b.defId].breedStructure` links them).
 - New species are discovered at hatch or market adoption through `registerDiscovery()`.

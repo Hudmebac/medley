@@ -43,7 +43,7 @@ const list: BuildingDef[] = [
 
   // ---------------------------------------------------------------- Breeding structures
   def({
-    id: 'breed_nest', name: 'Cozy Breeding Nest', description: 'A soft woven nest where two different creatures can compose a new life together. Holds Common and Uncommon discoveries.', category: 'breeding',
+    id: 'breed_nest', name: 'Cozy Breeding Nest', description: 'A soft woven nest where any two creatures, even two of a kind, can compose a new life together. Holds Common and Uncommon discoveries.', category: 'breeding',
     w: 2, h: 2, costCoins: 300, unlockLevel: 2, maxLevel: 3, icon: 'breed-nest', model: 'nest', breedStructure: 'nest', maxCount: 1, tags: ['breeding'],
   }),
   def({
@@ -142,7 +142,7 @@ const list: BuildingDef[] = [
   def({ id: 'deco_fountain', name: 'Singing Fountain', description: 'Its water ripples in time with the island song. Appeal +6.', category: 'decoration', w: 2, h: 2, costCoins: 450, unlockLevel: 4, icon: 'fountain', model: 'fountain', appeal: 6 }),
   def({ id: 'deco_statue', name: 'Muse Statue', description: 'A golden statue of Helios\' first singer. Appeal +8.', category: 'decoration', w: 1, h: 1, costCoins: 900, unlockLevel: 6, icon: 'statue', model: 'statue', appeal: 8 }),
   def({ id: 'deco_totem', name: 'Echo Totem', description: 'A carved totem humming with old songs. Appeal +9.', category: 'decoration', w: 1, h: 1, costCoins: 1200, unlockLevel: 7, icon: 'totem', model: 'totem', appeal: 9 }),
-  def({ id: 'deco_stage', name: 'Moonlit Stage', description: 'A grand bandstand. Add up to 3 creatures to the band and they walk onto the stage and play with the island song. Appeal +15.', category: 'decoration', w: 3, h: 3, costCoins: 4000, unlockLevel: 9, icon: 'stage', model: 'stage', appeal: 15, stage: { slots: 3 }, tags: ['stage', 'music'] }),
+  def({ id: 'deco_stage', name: 'Moonlit Bandstand', description: 'A grand bandstand. Add up to 3 creatures to lead the band. Every few minutes all creatures on the island meet here for a jam and play their own music. Appeal +15.', category: 'musical', w: 3, h: 3, costCoins: 250, unlockLevel: 1, icon: 'stage', model: 'stage', appeal: 15, stage: { slots: 3 }, tags: ['stage', 'music'] }),
 
   // ---------------------------------------------------------------- Musical structures
   def({ id: 'music_carillon', name: 'Carillon Tower', description: 'Adds a bell carillon to the island backing band. Musical structure.', category: 'musical', w: 2, h: 2, costCoins: 1500, unlockLevel: 5, icon: 'tower', model: 'tower', appeal: 5, musical: { backingBoost: 0.15, name: 'Bell Carillon' } }),

@@ -1,10 +1,10 @@
 export const SAVE_KEY = 'helios-medley-save-v1';
 export const BACKUP_KEY = 'helios-medley-backup';
 export const SETTINGS_KEY = 'helios-medley-settings';
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 /** Island build grid: GRID_SIZE x GRID_SIZE cells. */
-export const GRID_SIZE = 12;
+export const GRID_SIZE = 14;
 /** World units per grid cell. Shared by gameplay collision and the renderer. */
 export const GRID_CELL = 2;
 

@@ -278,10 +278,10 @@ try {
     await sleep(250);
     await click('[data-act="breed-pick"][data-id="c_thumpot_start"]');
     await sleep(350);
-    // Rows are in candidate order, so index i is the same candidate in both orders. Hidden species all show "Mystery discovery!".
+    // Rows show the lead child first. Hidden species keep their name hidden but show rarity, role, coin rate and elements.
     const readOdds = () => state(() => [...document.querySelectorAll('.picker .row.between')]
       .filter((r) => r.querySelector('.right b'))
-      .map((r) => ({ name: r.querySelector('b')?.textContent ?? '', pct: r.querySelector('.right b')?.textContent ?? '' })));
+      .map((r) => ({ text: (r.innerText ?? '').replace(/\s+/g, ' ').trim(), pct: r.querySelector('.right b')?.textContent ?? '', lead: r.dataset.lead === '1' })));
     const oddsAB = await readOdds();
     // Swap the parents: Thumpot as A, Pipmoss as B.
     await click('[data-act="breed-clear"]');
@@ -291,9 +291,8 @@ try {
     await click('[data-act="breed-pick"][data-id="c_pipmoss_start"]');
     await sleep(350);
     const oddsBA = await readOdds();
-    const samePool = oddsAB.length >= 2 && oddsAB.length === oddsBA.length && oddsAB.every((r, i) => r.name === oddsBA[i].name);
-    const sameOdds = oddsAB.every((r, i) => r.pct === oddsBA[i].pct);
-    check('Swapping parents A and B changes the offspring chances', samePool && !sameOdds, JSON.stringify({ ab: oddsAB, ba: oddsBA }));
+    const leadChanged = oddsAB.length >= 2 && oddsAB.length === oddsBA.length && !!oddsAB[0].lead && !!oddsBA[0].lead && oddsAB[0].text !== oddsBA[0].text;
+    check('Swapping parents A and B changes the lead child in the preview', leadChanged, JSON.stringify({ ab: oddsAB, ba: oddsBA }));
     // Put the pair back in the original order (Pipmoss as A) and breed.
     await click('[data-act="breed-clear"]');
     await sleep(250);
@@ -596,7 +595,7 @@ try {
     const pts = await state(() => {
       const r = window.__helios.renderer;
       const out = [];
-      for (const [gx, gy] of [[6, 5], [5, 4], [6, 4], [5, 5]]) for (const h of [1.2, 2.0, 2.8]) {
+      for (const [gx, gy] of [[7, 6], [6, 5], [7, 5], [6, 6]]) for (const h of [1.2, 2.0, 2.8]) {
         const p = r.gridToScreen ? r.gridToScreen(gx, gy, h) : null;
         if (p) out.push(p);
       }
@@ -607,7 +606,7 @@ try {
     results.info.canvasPick = sel;
     check('Canvas click selects the Verdant Grove and opens its sheet', !!sel && sel.type === 'building' && sel.id === 'b_hab_start' && /Verdant Grove/.test(sheetTitle), JSON.stringify({ sel, sheetTitle }));
     await shot('31-canvas-picked-grove.png');
-    const gp = await state(() => window.__helios.renderer.gridToScreen ? window.__helios.renderer.gridToScreen(10, 2, 0.1) : null);
+    const gp = await state(() => window.__helios.renderer.gridToScreen ? window.__helios.renderer.gridToScreen(10, 10, 0.1) : null);
     if (gp) {
       await page.mouse.click(gp.x, gp.y);
       await sleep(450);
@@ -641,7 +640,7 @@ try {
     const pts = await state(() => {
       const r = window.__helios.renderer;
       const out = [];
-      for (const [gx, gy] of [[3, 6], [2, 5], [3, 5], [2, 6]]) for (const h of [0.9, 1.6, 2.3]) {
+      for (const [gx, gy] of [[4, 7], [3, 6], [4, 6], [3, 7]]) for (const h of [0.9, 1.6, 2.3]) {
         const p = r.gridToScreen ? r.gridToScreen(gx, gy, h) : null;
         if (p) out.push(p);
       }
@@ -654,6 +653,8 @@ try {
     await sleep(500);
     const planted = await state(() => { const b = window.__helios.game.island().buildings.find((x) => x.uid === 'b_farm_start'); return b.farm.plots.filter(Boolean).length; });
     check('Plant all fills the farm plots', planted >= 1, `plots planted=${planted}`);
+    const growTimer = await page.$eval('.farm-status.growing .farm-timer', (el) => (el.textContent || '').trim()).catch(() => '');
+    check('Farm card shows a small food countdown timer', /^\d+:\d{2}$/.test(growTimer), growTimer);
     // Fast-forward the crops, then harvest through the sheet button.
     await state(() => {
       const g = window.__helios.game;
@@ -663,6 +664,11 @@ try {
       window.__helios.ui.renderAll();
     });
     await sleep(400);
+    const readyUi = await page.evaluate(() => ({
+      status: (document.querySelector('.farm-status.ready')?.textContent || '').trim(),
+      readyPlots: document.querySelectorAll('.plot-card.ready').length,
+    }));
+    check('Farm card shows bright ready plot icons', readyUi.readyPlots >= 1 && /ready/i.test(readyUi.status), JSON.stringify(readyUi));
     await click('[data-act="harvest-building"][data-id="b_farm_start"]');
     await sleep(500);
     const afterF = await state(() => { const g = window.__helios.game; const b = g.island().buildings.find((x) => x.uid === 'b_farm_start'); return { sun: g.state.foods.sunberry ?? 0, plots: b.farm.plots.filter(Boolean).length }; });
@@ -933,29 +939,42 @@ try {
       const cells = g.expansionCells();
       const w = window.innerWidth, h = window.innerHeight;
       const spots = cells.map((c) => ({ c, p: r.gridToScreen(c.x, c.y, 0.2) }))
-        .filter((x) => x.p && x.p.x > 140 && x.p.x < w - 140 && x.p.y > 130 && x.p.y < h - 190)
+        .filter((x) => x.p && x.p.x > 140 && x.p.x < w - 140 && x.p.y > 110 && x.p.y < h - 260)
         .sort((a, b) => Math.hypot(a.p.x - w / 2, a.p.y - h / 2) - Math.hypot(b.p.x - w / 2, b.p.y - h / 2));
       return {
         expansions: g.island().expansions, gold: cells.length,
         visible: r.plotTiles ? r.plotTiles.filter((t) => t.mesh.visible).length : -1,
         patches: r.world && r.world.lockedDecor ? r.world.lockedDecor.filter((d) => d.obj.isMesh && d.obj.visible).length : -1,
-        coins: g.state.resources.coins, spot: spots[0] || null, first: cells[0] || null,
+        coins: g.state.resources.coins, spot: spots[0] || null, spots: spots.slice(0, 12), first: cells[0] || null,
       };
     });
     results.info.expandStart = { expansions: exp0.expansions, gold: exp0.gold, visible: exp0.visible, patches: exp0.patches };
-    check('Next-expansion gold tiles glow without tapping, and locked land is marked wild', exp0.gold === 16 && exp0.visible === 16 && exp0.patches === 64, JSON.stringify({ gold: exp0.gold, visible: exp0.visible, wildPatches: exp0.patches }));
+    check('Next-expansion gold tiles glow without tapping, and locked land is marked wild', exp0.gold === 33 && exp0.visible === 33 && exp0.patches === 132, JSON.stringify({ gold: exp0.gold, visible: exp0.visible, wildPatches: exp0.patches }));
     check('A gold expansion tile is on screen for the mouse', !!exp0.spot, JSON.stringify(exp0.spot && exp0.spot.p));
     if (exp0.spot) {
-      await page.mouse.click(exp0.spot.p.x, exp0.spot.p.y);
-      await sleep(600);
-      const sheet = await state(() => ({
+      // A tall building can stand in front of a gold tile. Try the nearest gold tiles until a real mouse click opens the expansion sheet.
+      let picked = null;
+      for (const cand of exp0.spots || [exp0.spot]) {
+        await page.mouse.click(cand.p.x, cand.p.y);
+        await sleep(500);
+        const trial = await state(() => ({
+          sel: window.__helios.game.selection,
+          open: !!document.querySelector('.sheet'),
+          text: (document.querySelector('.sheet')?.textContent || '').replace(/\s+/g, ' ').trim(),
+        }));
+        if (trial.sel && trial.sel.type === 'expansion') { picked = { spot: cand, sheet: trial }; break; }
+        if (trial.open) { await closeSlide(); await sleep(200); }
+      }
+      if (picked) results.info.expandClick = { cell: picked.spot.c, at: picked.spot.p };
+      const spot = picked ? picked.spot : exp0.spot;
+      const sheet = picked ? picked.sheet : await state(() => ({
         sel: window.__helios.game.selection,
         open: !!document.querySelector('.sheet'),
         text: (document.querySelector('.sheet')?.textContent || '').replace(/\s+/g, ' ').trim(),
       }));
-      check('Clicking a gold tile opens the expansion sheet with tiles and coin bonus', sheet.open && !!sheet.sel && sheet.sel.type === 'expansion' && /\+16 tiles/.test(sheet.text) && /\+5% island coins/.test(sheet.text) && /Land bonus after\s*\+5% coins/.test(sheet.text), sheet.text.slice(0, 240));
+      check('Clicking a gold tile opens the expansion sheet with tiles and coin bonus', sheet.open && !!sheet.sel && sheet.sel.type === 'expansion' && /\+33 tiles/.test(sheet.text) && /\+5% island coins/.test(sheet.text) && /Land bonus after\s*\+5% coins/.test(sheet.text), sheet.text.slice(0, 240));
       await shot('34-expand-sheet.png');
-      const cell = exp0.spot.c;
+      const cell = spot.c;
       await click('[data-act="expand-land"]');
       await page.waitForFunction((n) => window.__helios.game.island().expansions === n, { timeout: 8000 }, exp0.expansions + 1);
       await page.waitForFunction(() => !document.querySelector('.sheet') && window.__helios.game.selection === null, { timeout: 15000 });
@@ -973,7 +992,7 @@ try {
       const paid = exp0.coins - exp1.coins;
       results.info.expandAfter = { ...exp1, paid, cell };
       check('Expand land buys the next expansion for its cost', exp1.expansions === exp0.expansions + 1 && paid === 600, JSON.stringify({ coinsBefore: exp0.coins, coinsAfter: exp1.coins, paid, expansions: exp1.expansions }));
-      check('Expansion clears the wild land that opened and moves the gold tiles to the next plot', exp1.patches === exp0.patches - 16 && exp1.nextGold === 16 && exp1.visible === 16 && !!exp1.first && !!exp0.first && (exp1.first.x !== exp0.first.x || exp1.first.y !== exp0.first.y), JSON.stringify({ wildPatches: exp1.patches, gold: exp1.nextGold, visible: exp1.visible, first: exp1.first, oldFirst: exp0.first }));
+      check('Expansion clears the wild land that opened and moves the gold tiles to the next plot', exp1.patches === exp0.patches - 33 && exp1.nextGold === 33 && exp1.visible === 33 && !!exp1.first && !!exp0.first && (exp1.first.x !== exp0.first.x || exp1.first.y !== exp0.first.y), JSON.stringify({ wildPatches: exp1.patches, gold: exp1.nextGold, visible: exp1.visible, first: exp1.first, oldFirst: exp0.first }));
       // Build a flowerbed on the freshly unlocked cell.
       const built = await state((c) => {
         const g = window.__helios.game;
@@ -992,7 +1011,7 @@ try {
       await openPanel('islands');
       await sleep(450);
       const panelText = await state(() => (document.querySelector('.panel')?.textContent || '').replace(/\s+/g, ' ').trim());
-      check('Islands panel shows the tile count, +5% land bonus and the next expansion', /Tiles open: 96 \/ 144/.test(panelText) && /Land bonus: \+5% coins/.test(panelText) && /Next expansion: \+16 tiles and \+5% coins/.test(panelText), panelText.slice(0, 260));
+      check('Islands panel shows the tile count, +5% land bonus and the next expansion', /Tiles open: 97 \/ 196/.test(panelText) && /Land bonus: \+5% coins/.test(panelText) && /Next expansion: \+33 tiles and \+5% coins/.test(panelText), panelText.slice(0, 260));
       await shot('34-islands-expanded.png');
     } else {
       check('Expand land adds an expansion', false, 'no gold tile on screen');
@@ -1202,7 +1221,7 @@ try {
     await page.waitForFunction(() => window.__helios.ui.s.panel === null, { timeout: 20000 });
     await sleep(600);
     const after = await state(() => { const g = window.__helios.game; const r = window.__helios.renderer; return { coins: g.state.resources.coins, level: g.state.playerLevel, panel: window.__helios.ui.s.panel, expansions: g.island().expansions, gold: r.plotTiles ? r.plotTiles.filter((t) => t.mesh.visible).length : -1 }; });
-    check('Import restores the exported save and closes the panel', after.coins > 1000 && after.level !== 99 && after.panel === null && after.expansions >= 1 && after.gold === 16, JSON.stringify(after));
+    check('Import restores the exported save and closes the panel', after.coins > 1000 && after.level !== 99 && after.panel === null && after.expansions >= 1 && after.gold === 33, JSON.stringify(after));
   });
 
   // ---- Offline welcome-back modal

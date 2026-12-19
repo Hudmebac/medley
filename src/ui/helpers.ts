@@ -4,6 +4,7 @@ import { ELEMENTS } from '../data/elements';
 import { BUILDINGS } from '../data/buildings';
 import { STAGE_NAMES } from '../core/types';
 import { icon } from './icons';
+import { creaturePortrait, mixColor } from './characterArt';
 
 export function esc(s: unknown): string {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
@@ -70,13 +71,15 @@ export function rarityBadge(rarity: Rarity | string): string {
   return `<span class="chip" style="color:${info.color}">${info.name}</span>`;
 }
 
-export function creatureOrb(speciesId: string, size: '' | 'lg' | 'xl' = '', extraClass = ''): string {
+export function creatureOrb(speciesId: string, size: '' | 'lg' | 'xl' = '', extraClass = '', skinId?: string): string {
   const def = CREATURES[speciesId];
   if (!def) return `<div class="creature-orb ${size} ${extraClass}"><span>${icon('creatures')}</span></div>`;
   const m = def.model;
-  const glyph = ARCHETYPE_ICONS[def.archetype] ?? 'note';
-  const bg = `background: radial-gradient(circle at 32% 26%, rgba(255,255,255,.5), transparent 52%), linear-gradient(160deg, ${m.bodyColor} 0%, ${m.bodyColor} 40%, ${m.bellyColor} 100%); box-shadow: inset 0 0 0 2px ${m.accentColor}aa, 0 4px 12px rgba(0,0,0,.35);`;
-  return `<div class="creature-orb ${size} ${extraClass}" style="${bg}"><span>${icon(glyph)}</span></div>`;
+  const skin = skinId ? def.skins?.find((s) => s.id === skinId) : undefined;
+  const body = skin?.bodyColor ?? m.bodyColor;
+  const accent = skin?.accentColor ?? m.accentColor;
+  const bg = `background: radial-gradient(circle at 34% 26%, rgba(255,255,255,.72), transparent 55%), linear-gradient(160deg, ${mixColor(body, '#fff8ec', 0.68)} 0%, ${mixColor(accent, '#efe4ff', 0.76)} 100%); box-shadow: inset 0 0 0 2px ${mixColor(accent, '#ffffff', 0.35)}cc, 0 4px 12px rgba(0,0,0,.3);`;
+  return `<div class="creature-orb ${size} ${extraClass}" style="${bg}">${creaturePortrait(speciesId, skinId)}</div>`;
 }
 
 export function buildingIcon(defId: string): string {

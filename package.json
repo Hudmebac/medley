@@ -3,14 +3,20 @@
   "private": true,
   "version": "0.9.0",
   "description": "Helios: Medley - an original creature collection, breeding, layered music and island-building 3D game.",
+  "author": "Helios: Medley",
   "type": "module",
+  "main": "desktop/main.cjs",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "smoke": "node tools/smoke.mjs"
+    "smoke": "node tools/smoke.mjs",
+    "icon": "node tools/make-icon.mjs",
+    "desktop": "npm run build && electron .",
+    "dist": "node tools/dist.mjs",
+    "release": "node tools/publish-installer.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"
@@ -18,6 +24,8 @@
   "devDependencies": {
     "@types/node": "^22.10.0",
     "@types/three": "^0.170.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "puppeteer-core": "^23.10.0",
     "typescript": "^5.7.2",
     "vite": "^6.0.0",

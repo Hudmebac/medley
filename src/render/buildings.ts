@@ -3,10 +3,12 @@ import type { BuildingDef, IslandDef, PlacedBuilding } from '../core/types';
 import { GRID_CELL } from '../core/constants';
 import { hashString, mulberry32 } from '../core/rng';
 import { ELEMENTS } from '../data/elements';
+import { farmBadgeState } from '../data/foods';
 import { type GeoLib, MatBag, stdMat, glowMat, basicMat, part, disposeTree, damp } from './util';
 import { kitMats, M, G, type BeatInfo, type BuiltModel, type BuildCtx } from './buildingKit';
 import { BUILDERS_A } from './buildingsA';
 import { BUILDERS_B } from './buildingsB';
+import { FarmBadgeSprite } from './farmBadge';
 
 const ALL_BUILDERS: Record<string, (ctx: BuildCtx) => BuiltModel> = { ...BUILDERS_A, ...BUILDERS_B };
 
@@ -239,6 +241,7 @@ export class BuildingVisual {
   private tokenCanvas: HTMLCanvasElement | null = null;
   private tokenTex: THREE.CanvasTexture | null = null;
   private tokenSpriteMat: THREE.SpriteMaterial | null = null;
+  private farmBadge: FarmBadgeSprite | null = null;
 
   constructor(uid: string, def: BuildingDef, placed: PlacedBuilding, geo: GeoLib, island?: IslandDef) {
     this.uid = uid;
@@ -287,6 +290,7 @@ export class BuildingVisual {
   get extraPickTargets(): THREE.Object3D[] {
     const out: THREE.Object3D[] = this.mote.visible ? [...this.mote.children] : [];
     if (this.tokenBadge?.visible) out.push(this.tokenBadge);
+    if (this.farmBadge?.sprite.visible) out.push(this.farmBadge.sprite);
     return out;
   }
 
@@ -414,6 +418,15 @@ export class BuildingVisual {
       this.tokenBadge.scale.set(2.4 * s, 1.0667 * s, 1);
       if (this.tokenSpriteMat) this.tokenSpriteMat.rotation = Math.sin(time * 1.3) * 0.035;
     }
+    if (this.def.farm) {
+      if (!this.farmBadge) {
+        this.farmBadge = new FarmBadgeSprite(this.uid);
+        this.group.add(this.farmBadge.sprite);
+      }
+      const badge = farmBadgeState(this.placed.farm?.plots ?? [], now);
+      this.farmBadge.set(badge);
+      if (badge) this.farmBadge.animate(time, this.hitHeight);
+    }
     if (this.built.pulse) {
       const w = active ? Math.pow(Math.abs(Math.sin(Math.PI * beat.beatFloat)), 2) * beat.energy : 0;
       this.pulseAmt = damp(this.pulseAmt, w, 14, dt);
@@ -432,6 +445,7 @@ export class BuildingVisual {
     this.hitMat.dispose();
     if (this.tokenTex) this.tokenTex.dispose();
     if (this.tokenSpriteMat) this.tokenSpriteMat.dispose();
+    this.farmBadge?.dispose();
     void this.height;
   }
 }
