@@ -153,6 +153,7 @@ export function renderCreatureDetail(ctx: SheetCtx, c: OwnedCreature): string {
   const need = xpForNextCreature(def, c.level);
   const a = game.assignmentOf(c.uid);
   const busy = game.busyCreatureUids().has(c.uid);
+  const bandStage = (!a || a.islandId === game.state.activeIsland) ? game.bandStageOf(c.uid) : null;
   const nextStage = Math.min(5, c.stage + 1);
   const evo = game.evolutionInfo(c.uid);
   const isActiveIsland = a?.islandId === game.state.activeIsland;
@@ -257,6 +258,7 @@ export function renderCreatureDetail(ctx: SheetCtx, c: OwnedCreature): string {
   <div class="card stack">
     ${a ? `<div class="row between wrap"><b>${icon('home')} At home</b><span class="card-sub">${esc(ISLANDS[a.islandId].name)}</span></div>` : `<div class="card-sub">${esc(creatureName(c))} is resting in your collection. Give it a home to hear its voice and earn coins.</div>`}
     ${busy ? `<div class="note-box">${icon('breed')} Breeding in progress — this creature is busy until the egg is laid.</div>` : ''}
+    ${bandStage ? `<div class="note-box">${icon('note')} On stage at the ${esc(BUILDINGS[bandStage.building.defId].name)} — performing with the band.</div>` : ''}
     <div class="row wrap" style="gap:6px">
       <button class="btn ${a ? 'btn-ghost' : ''} btn-sm" data-act="assign-open" data-id="${c.uid}" ${busy ? 'disabled' : ''}>${s.assignPickerFor === c.uid ? `${icon('close')} Close list` : `${icon('home')} Choose a habitat`}</button>
       ${!a ? `<button class="btn btn-ghost btn-sm" data-act="auto-assign" data-id="${c.uid}" ${busy ? 'disabled' : ''}>${icon('spark')} Find a home</button>` : ''}

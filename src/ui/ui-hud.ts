@@ -2,7 +2,7 @@ import type { OwnedCreature, PlacedBuilding } from '../core/types';
 import type { Game } from '../game/game';
 import type { UiState } from './uistate';
 import { BREED_STRUCTURES, BUILDINGS } from '../data/buildings';
-import { CREATURES } from '../data/creatures';
+import { CREATURES, ROLE_LABELS } from '../data/creatures';
 import { ELEMENTS } from '../data/elements';
 import { FOODS } from '../data/foods';
 import { ISLANDS } from '../data/islands';
@@ -253,7 +253,26 @@ function renderAssignPicker(ctx: HudCtx, creatureUid: string, habitatUid?: strin
   if (habitatUid) {
     const b = R.buildingById(isl, habitatUid);
     const bdef = b ? BUILDINGS[b.defId] : null;
-    if (!b || !bdef?.habitat) return '';
+    if (!b || !bdef) return '';
+    // Stage: pick any free creature that lives on this island for the band.
+    if (bdef.stage) {
+      const busy = game.busyCreatureUids();
+      const slots = R.bandSlots(bdef);
+      const band = R.bandMembers(b, game.state.creatures);
+      if (band.length >= slots) return `<div class="picker"><div class="card-sub">The band is full (${slots}/${slots}). Remove a performer to add another.</div></div>`;
+      const cands = Object.values(game.state.creatures).filter((c) => !busy.has(c.uid) && !band.includes(c.uid));
+      if (cands.length === 0) return `<div class="picker"><div class="card-sub">No free creatures right now. Breeding parents are busy; hatch the egg first.</div></div>`;
+      return `<div class="picker">${cands.map((c) => {
+        const a = game.assignmentOf(c.uid);
+        const elsewhere = isl.buildings.some((x) => x.uid !== b.uid && R.bandMembers(x, game.state.creatures).includes(c.uid));
+        const home = a && a.islandId === isl.id ? R.buildingById(isl, a.habitatUid) : null;
+        const homeDef = home ? BUILDINGS[home.defId] : null;
+        const where = elsewhere ? 'on another stage' : homeDef ? `from ${esc(homeDef.name)}` : a ? `lives on ${esc(ISLANDS[a.islandId].name)}` : 'in your collection';
+        return `<button class="food-row can" data-act="band-add" data-id="${c.uid}" data-arg="${b.uid}">
+          ${creatureOrb(c.speciesId)}<span class="grow" style="text-align:left"><b>${esc(creatureName(c))}</b><br><span class="card-sub">${esc(CREATURES[c.speciesId].name)} · Lv ${c.level} · ${where}</span></span><span>${icon('plus')}</span></button>`;
+      }).join('')}</div>`;
+    }
+    if (!bdef.habitat) return '';
     const busy = game.busyCreatureUids();
     const cands = Object.values(game.state.creatures).filter((c) => {
       if (busy.has(c.uid)) return false;
@@ -309,6 +328,23 @@ function renderBuildingSheet(ctx: HudCtx, b: PlacedBuilding, now: number): strin
         }).join('')}</div>`
       : `<div class="card-sub">Nobody lives here yet. Add a creature that matches this habitat's elements and it will start singing and earning coins!</div>`);
     body.push(`<button class="btn btn-ghost btn-block btn-sm" data-act="assign-picker" data-id="${b.uid}">${icon('plus')} Add a creature${s.assignPickerFor === b.uid ? ' (close)' : ''}</button>`);
+    if (s.assignPickerFor === b.uid) body.push(renderAssignPicker(ctx, '', b.uid));
+  } else if (def.stage) {
+    const slots = R.bandSlots(def);
+    const band = R.bandMembers(b, game.state.creatures);
+    const islName = ISLANDS[isl.id].name;
+    body.push(`<div class="row between wrap"><span class="card-sub">${icon('mic')} Band ${band.length}/${slots}</span><span class="card-sub">${icon('note')} Performs with the island song</span></div>`);
+    body.push(band.length
+      ? `<div class="stack" style="gap:6px">${band.map((cuid) => {
+          const c = game.state.creatures[cuid];
+          if (!c) return '';
+          const cdef = CREATURES[c.speciesId];
+          return `<div class="row" style="gap:8px">${creatureOrb(c.speciesId)}<div class="grow"><b>${esc(creatureName(c))}</b> <span class="card-sub">· ${esc(cdef.name)} · Lv ${c.level}</span><div class="card-sub">${icon('note')} ${esc(ROLE_LABELS[cdef.music.role])} on stage</div></div>
+          <button class="mini-btn" data-act="band-remove" data-id="${b.uid}" data-arg="${cuid}" title="Leave the stage" aria-label="Leave the stage">${icon('close')}</button></div>`;
+        }).join('')}</div>`
+      : `<div class="card-sub">No performers yet. Add up to ${slots} creatures from your collection. They stand on the stage and play when the music is on. Band members keep their home, coins and voice.</div>`);
+    if (def.appeal) body.push(`<div class="card-sub">${icon('spark')} Appeal +${def.appeal} — boosts coins for every creature on ${esc(islName)}.</div>`);
+    body.push(`<button class="btn btn-ghost btn-block btn-sm" data-act="assign-picker" data-id="${b.uid}">${icon('plus')} Add a performer${s.assignPickerFor === b.uid ? ' (close)' : ''}</button>`);
     if (s.assignPickerFor === b.uid) body.push(renderAssignPicker(ctx, '', b.uid));
   } else if (def.breedStructure) {
     const job = b.breed;

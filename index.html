@@ -2,26 +2,63 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#15123a" />
-    <meta name="description" content="Helios: Medley - discover musical creatures, breed new voices and compose your own island songs." />
-    <title>Helios: Medley</title>
+    <meta name="description" content="Helios: Medley - an original 3D creature collection, breeding, layered music and island-building game. Play the game, read the lore and learn how to play." />
+    <title>Helios: Medley — Home</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='34' fill='%23ffd166'/%3E%3Ccircle cx='50' cy='50' r='22' fill='%23ff8fab'/%3E%3Ccircle cx='50' cy='50' r='10' fill='%23fff6d6'/%3E%3C/svg%3E" />
-    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/site.css" />
   </head>
-  <body>
-    <div id="app">
-      <canvas id="scene" aria-label="Helios island view"></canvas>
-      <div id="ui"></div>
-      <div id="boot">
-        <div class="boot-card">
-          <div class="boot-sun"></div>
-          <h1>Helios: Medley</h1>
-          <p id="boot-text">Warming up the island…</p>
-        </div>
-      </div>
-      <noscript>Helios: Medley needs JavaScript and WebGL to play.</noscript>
-    </div>
-    <script type="module" src="/src/main.ts"></script>
+  <body class="home">
+    <div class="sky" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span></div>
+    <header class="site-head">
+      <a class="brand" href="index.html"><span class="brand-sun" aria-hidden="true"></span> Helios: Medley</a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="index.html" aria-current="page">Home</a>
+        <a href="lore.html">Lore</a>
+        <a href="play.html">Play Game</a>
+        <a href="how-to.html">How Tos</a>
+      </nav>
+    </header>
+
+    <main class="home-main">
+      <section class="hero">
+        <div class="title-sun" aria-hidden="true"></div>
+        <h1 class="hero-name">HELIOS</h1>
+        <div class="hero-sub">Medley</div>
+        <p class="hero-tag">Every creature has a voice. Every island has a song.</p>
+        <p class="hero-text">An original 3D creature-collection, breeding and layered-music game. Meet musical creatures, build a home for them, compose island songs and grow a choir on ten singing islands.</p>
+      </section>
+
+      <section class="links" aria-label="Start here">
+        <a class="link-card link-play" href="play.html">
+          <span class="link-kicker">Open the game</span>
+          <span class="link-title">Play Game</span>
+          <span class="link-text">Start on Verdant Valley. Follow the short tutorial: claim a quest, feed Pipmoss, build a Cozy Breeding Nest, hatch an egg and shape your first mix.</span>
+          <span class="link-go">Enter Helios</span>
+        </a>
+        <a class="link-card link-lore" href="lore.html">
+          <span class="link-kicker">The world</span>
+          <span class="link-title">Lore</span>
+          <span class="link-text">Who is the Conductor? Why does every island sing? Read about the ten islands, the creatures, the Chorus and the four festivals.</span>
+          <span class="link-go">Read the lore</span>
+        </a>
+        <a class="link-card link-howto" href="how-to.html">
+          <span class="link-kicker">Learn to play</span>
+          <span class="link-title">How Tos</span>
+          <span class="link-text">Simple guides: feed your creatures, collect coins, build and upgrade, breed new voices, shape the sound, finish quests and save your progress.</span>
+          <span class="link-go">Open the guides</span>
+        </a>
+      </section>
+
+      <section class="home-note">
+        <p>All creatures, islands, art, music and sound in Helios: Medley are original. The 3D art, music and icons are drawn and played in code. No downloads, no ads, no real-money shop.</p>
+      </section>
+    </main>
+
+    <footer class="site-foot">
+      <p>An original creature collection, breeding and music game &middot; v0.9.0 &ldquo;First Light&rdquo;</p>
+      <p>Use headphones or speakers for the full layered soundtrack.</p>
+    </footer>
   </body>
 </html>

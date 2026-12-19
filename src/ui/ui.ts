@@ -761,6 +761,8 @@ export class Ui {
         break;
       case 'assign-picker': s.assignPickerFor = s.assignPickerFor === id ? null : id || null; g.audio.playSfx('click'); this.renderAll(); break;
       case 'assign': if (id && arg) { if (g.assignCreature(id, arg)) s.assignPickerFor = null; this.renderAll(); } break;
+      case 'band-add': if (id && arg) { if (g.addToBand(arg, id)) s.assignPickerFor = null; this.renderAll(); } break;
+      case 'band-remove': if (id && arg) { g.removeFromBand(id, arg); this.renderAll(); } break;
       case 'auto-assign': if (id && !g.autoAssign(id)) { this.showToast('No free compatible habitat on this island. Build one from the Build menu first.', 'warn'); g.audio.playSfx('error'); } this.renderAll(); break;
       case 'unassign': if (id) { g.unassignCreature(id); this.renderAll(); } break;
       case 'favorite': if (id) { g.toggleFavoriteCreature(id); this.renderAll(); } break;

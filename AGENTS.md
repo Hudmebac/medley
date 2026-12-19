@@ -21,6 +21,7 @@ On Windows use Git Bash with POSIX syntax. Start servers on `127.0.0.1` only. Pu
 
 ## Architecture rules
 
+- **Pages:** the site is multi-page (`vite.config.ts` input). `index.html` is the static Home page (links to Lore, Play Game and How Tos), `lore.html` and `how-to.html` are static pages styled by `src/site.css`, and `play.html` is the game shell (`src/main.ts` + `src/styles.css`). Keep `play.html` as the only page that loads the game.
 - `src/core/` — shared contracts only (`types.ts`, `constants.ts`, `grid.ts`, `rng.ts`, `emitter.ts`, `services.ts`). No imports from `game`, `ui`, `render` or `audio`.
 - `src/data/` — pure content and pure content functions. No DOM, no Three.js, no Web Audio.
 - `src/game/rules.ts` — pure rules (feeding, coins, evolution, placement). Keep it free of side effects; add unit tests here first.

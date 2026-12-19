@@ -7,6 +7,9 @@ import os from 'node:os';
 import path from 'node:path';
 
 const URL = process.argv[2] || 'http://127.0.0.1:4173/';
+// The smoke test starts on the Home page (index.html) and clicks through to the game (play.html).
+const BASE = URL.replace(/\/[^/]*\.html$/, '/');
+const PAGE_URL = (name) => BASE + name;
 const OUT = process.argv[3] || path.join(os.tmpdir(), 'helios-smoke');
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -111,12 +114,45 @@ async function step(name, fn) {
 }
 
 try {
-  await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  // ---- Home page and static pages
+  await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.waitForSelector('body.home', { timeout: 15000 });
+  await sleep(500);
+  await shot('00-home.png');
+  const home = await state(() => ({
+    title: document.title,
+    links: [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')),
+    text: (document.body.textContent || '').replace(/\s+/g, ' '),
+  }));
+  check('Home page links to Lore, Play Game and How Tos', ['lore.html', 'play.html', 'how-to.html'].every((h) => home.links.includes(h)) && /Lore/.test(home.text) && /Play Game/.test(home.text) && /How Tos/.test(home.text), JSON.stringify({ title: home.title, links: [...new Set(home.links)] }));
+  const sub = await browser.newPage();
+  await sub.setViewport({ width: 1440, height: 900 });
+  await sub.goto(PAGE_URL('lore.html'), { waitUntil: 'domcontentloaded', timeout: 30000 });
+  const lore = await sub.evaluate(() => ({
+    title: document.title,
+    h1: document.querySelector('h1')?.textContent?.trim() ?? '',
+    islands: document.querySelectorAll('.lore-island').length,
+    nav: [...document.querySelectorAll('.site-nav a')].map((a) => a.getAttribute('href')),
+  }));
+  await sub.screenshot({ path: path.join(OUT, '00b-lore.png') });
+  check('Lore page loads with the ten islands and site links', /Lore/.test(lore.h1) && lore.islands === 10 && lore.nav.includes('play.html') && lore.nav.includes('index.html') && lore.nav.includes('how-to.html'), JSON.stringify({ title: lore.title, h1: lore.h1, islands: lore.islands }));
+  await sub.goto(PAGE_URL('how-to.html'), { waitUntil: 'domcontentloaded', timeout: 30000 });
+  const howto = await sub.evaluate(() => ({
+    title: document.title,
+    h1: document.querySelector('h1')?.textContent?.trim() ?? '',
+    sections: document.querySelectorAll('main section').length,
+    textLen: (document.querySelector('main')?.textContent || '').length,
+  }));
+  await sub.screenshot({ path: path.join(OUT, '00c-howto.png') });
+  check('How Tos page loads with its guides', /How Tos/.test(howto.h1) && howto.sections >= 10 && howto.textLen > 2000, JSON.stringify({ title: howto.title, h1: howto.h1, sections: howto.sections, textLen: howto.textLen }));
+  await sub.close();
+  // The Play Game link opens the game.
+  await click('a[href="play.html"]');
   await page.waitForFunction(() => !!window.__helios, { timeout: 30000 });
   await page.waitForSelector('.title-screen', { timeout: 15000 });
   await sleep(800);
   await shot('01-title.png');
-  check('Title screen renders', await state(() => document.querySelectorAll('.title-menu .btn').length >= 1));
+  check('Play Game link opens the game title screen', await state(() => document.querySelectorAll('.title-menu .btn').length >= 1));
 
   // Clear any previous save for a deterministic run.
   await state(() => { try { localStorage.clear(); } catch {} });
@@ -1044,6 +1080,77 @@ try {
     await shot('36-breed-pair-pending.png');
     check('Breed preview blocks the same pair and names a known offspring', /already paired Pipmoss and Thumpot/.test(pendingView.note) && (pendingView.known ? /Their egg on the way is \w/.test(pendingView.note) : !/on the way is/.test(pendingView.note)), JSON.stringify(pendingView));
     check('Blocked pair preview has no Start button and startBreed refuses it', !pendingView.hasStart && !pendingView.startBreed.ok && /already paired/.test(pendingView.startBreed.message), JSON.stringify(pendingView.startBreed));
+  });
+
+  // ---- Stage: a band performs on the Moonlit Stage, and creatures stay outside buildings
+  await step('Stage: build the Moonlit Stage and add a band', async () => {
+    await grant(5000, 20000);
+    await openPanel('build');
+    await sleep(400);
+    await clickAtText('[data-act="build-tab"]', 'Extras');
+    await sleep(350);
+    await click('[data-act="begin-place"][data-id="deco_stage"]');
+    await sleep(650);
+    const pl = await state(() => window.__helios.game.placement && { valid: window.__helios.game.placement.valid, x: window.__helios.game.placement.gridX, y: window.__helios.game.placement.gridY });
+    await click('[data-act="placement-confirm"]');
+    await sleep(900);
+    const stage = await state(() => { const b = window.__helios.game.island().buildings.find((x) => x.defId === 'deco_stage'); return b ? { uid: b.uid, x: b.gridX, y: b.gridY } : null; });
+    check('Moonlit Stage placed', !!stage && !!pl && pl.valid, JSON.stringify({ pl, stage }));
+    if (!stage) return;
+    await shot('36b-stage-placed.png');
+    await state((uid) => { const g = window.__helios.game; g.select({ type: 'building', id: uid }); window.__helios.ui.renderAll(); }, stage.uid);
+    await sleep(450);
+    await click(`[data-act="assign-picker"][data-id="${stage.uid}"]`);
+    await sleep(400);
+    const cands = await state(() => document.querySelectorAll('.picker [data-act="band-add"]').length);
+    check('Stage picker lists free creatures', cands >= 1, `candidates=${cands}`);
+    const want = Math.min(3, cands);
+    for (let i = 0; i < want; i++) {
+      await click('.picker [data-act="band-add"]');
+      await sleep(400);
+      if (i + 1 < want) {
+        await click(`[data-act="assign-picker"][data-id="${stage.uid}"]`);
+        await sleep(350);
+      }
+    }
+    const bandState = await state((uid) => {
+      const g = window.__helios.game;
+      const b = g.island().buildings.find((x) => x.uid === uid);
+      return { band: b?.band ?? [], sheet: (document.querySelector('.sheet')?.textContent || '').replace(/\s+/g, ' ').trim() };
+    }, stage.uid);
+    check('Creatures join the stage band', bandState.band.length === want && new RegExp(`Band ${want}/3`).test(bandState.sheet), JSON.stringify({ want, band: bandState.band, sheet: bandState.sheet.slice(0, 140) }));
+    const startLayout = await state(() => (window.__helios.renderer.layoutSnapshot ? window.__helios.renderer.layoutSnapshot() : null));
+    const bandSet = new Set(bandState.band);
+    const walkingAtStart = startLayout ? startLayout.creatures.filter((c) => bandSet.has(c.uid) && c.walking && !c.onStage).length : 0;
+    check('Band members walk to the stage before they perform', walkingAtStart >= 1 && walkingAtStart <= want, JSON.stringify({ walkingAtStart, want, band: bandState.band }));
+    await shot('36c-stage-band.png');
+    const walkWait = await state(async ([ids, timeout]) => {
+      const t0 = performance.now();
+      while (performance.now() - t0 < timeout) {
+        const ls = window.__helios.renderer.layoutSnapshot?.();
+        if (ls && ids.every((u) => ls.creatures.some((c) => c.uid === u && c.onStage && !c.walking))) {
+          return { ok: true, ms: Math.round(performance.now() - t0), layout: ls };
+        }
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      return { ok: false, layout: window.__helios.renderer.layoutSnapshot?.() ?? null };
+    }, [bandState.band, 180000]);
+    const layout = walkWait.layout;
+    if (layout) {
+      const fp = layout.footprints.find((f) => f.uid === stage.uid);
+      const inBand = new Set(bandState.band);
+      const onStage = layout.creatures.filter((c) => inBand.has(c.uid));
+      const others = layout.creatures.filter((c) => !inBand.has(c.uid));
+      const inside = (c) => layout.footprints.some((f) => c.x > f.minX + 0.05 && c.x < f.maxX - 0.05 && c.z > f.minZ + 0.05 && c.z < f.maxZ - 0.05);
+      const clipping = others.filter(inside);
+      const bandOk = walkWait.ok && onStage.length === want && onStage.every((c) => c.onStage && !c.walking && fp && c.x > fp.minX && c.x < fp.maxX && c.z > fp.minZ && c.z < fp.maxZ);
+      check('Band members stand on the stage and no creature stands inside a building', bandOk && clipping.length === 0, JSON.stringify({ waitMs: walkWait.ms, onStage: onStage.map((c) => ({ uid: c.uid, x: +c.x.toFixed(2), z: +c.z.toFixed(2), onStage: c.onStage })), clipping: clipping.map((c) => c.uid), creatures: layout.creatures.length, footprints: layout.footprints.length }));
+    } else {
+      check('No creature stands inside a building footprint', false, 'renderer layoutSnapshot missing');
+    }
+    await shot('36d-stage-layout.png');
+    await state(() => { const g = window.__helios.game; g.select(null); window.__helios.ui.renderAll(); });
+    await sleep(300);
   });
 
   // ---- Settings switches

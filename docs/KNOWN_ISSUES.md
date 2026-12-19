@@ -37,6 +37,24 @@ This list is honest. Items marked "not verified" are not known bugs. They are th
 21. There is no installable app (no service worker). To play without a network, serve `dist/` on a local server. "Offline play" in the game sense (you leave and come back) works by timestamps.
 22. There is no gamepad support and no full keyboard-only mode. Keys cover Esc, R, Enter and focusable buttons and sliders.
 
+## Changed on 2026-12-19 (session 21)
+
+- **Band members walk to the stage:** adding a creature to a stage band now makes it walk from its home (or plaza) spot around buildings to the front steps, climb onto the platform, then face the front and perform. During the walk it has `onStage = false` and `walking = true` in `renderer.layoutSnapshot()`. A creature already on the stage walks across the platform when its slot changes. Leaving the stage still returns the creature to its home spot.
+- **New pure helpers:** `findWalkPath` (shortest path around padded footprints), `stageApproach` (free spot in front of the steps) and `insideRect` in `src/render/collision.ts`. `STAGE_RAMP` sets the climb distance (1.0 unit).
+- **Tests:** `tests/stage.test.ts` (16 tests), 1 new smoke check (new band members are walking before they stand on the stage; the layout check waits for the walk to finish).
+
+## Changed on 2026-12-19 (session 20)
+
+- **Creatures no longer clip into buildings:** each non-stage creature is pushed out of every building footprint every frame, habitat ring anchors stay 1.0 unit outside the walls, and wander targets avoid buildings. Before this, creatures wandered up to 0.85 units around their anchor and into nearby buildings.
+- **Moonlit Stage band:** the existing Moonlit Stage (`deco_stage`) is now a real stage. Its card has a band list (up to 3 creatures) and an "Add a performer" picker. Band members stand on the stage platform in their places, face the front and play with the island song. Band members keep their home, coins and voice. A breeding parent leaves the band; moving a creature to the collection or to another island removes it from the band.
+- **Save format:** `PlacedBuilding.band` is optional. Older saves load without changes; `migrateSave` drops band entries for creatures that no longer exist or appear twice.
+- **New test helper:** `renderer.layoutSnapshot()` returns creature positions and building footprints for the smoke test.
+
+## Changed on 2026-12-19 (session 19)
+
+- **Home page and static pages:** the site root is now a Home page (`index.html`) with links to **Lore** (`lore.html`), **Play Game** (`play.html`) and **How Tos** (`how-to.html`). The game moved from `index.html` to `play.html`. Old links to the site root now open the Home page; press Play Game to start. `play.bat` opens the Home page and says so.
+- **Build output:** `dist/` now holds four HTML pages, the game CSS/JS and a separate 7.7 kB site stylesheet. The game bundle size did not change (~1,186 kB, 315.1 kB gzip).
+
 ## Changed on 2026-12-19 (session 18)
 
 - **Creature hover tag:** moving the mouse over a creature on the 3D island now shows a small tag with its name (nickname or species name) and level next to the cursor. It hides when the mouse leaves the creature, when a panel or dialog opens, while placing or moving a building, and on touch screens (no hover). The tag is a DOM element (`#hover-tip`), so it stays sharp at every zoom level.

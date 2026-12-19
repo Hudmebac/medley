@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { CreatureDef, EvolutionStage } from '../core/types';
 import { GeoLib, damp, lerpAngle, disposeTree } from './util';
 import { buildCreatureRig, type CreatureRig } from './creatureModel';
+import { STAGE_RAMP } from './collision';
 
 export type ReactionKind = 'sing' | 'happy' | 'celebrate' | 'feed' | 'pet' | 'levelup' | 'evolve';
 
@@ -44,6 +45,10 @@ export class CreatureActor {
   level: number;
   skinId?: string;
   name?: string;
+  /** True while the creature performs on a stage. */
+  onStage = false;
+  /** Height of the surface under the creature (the stage platform, or 0). */
+  stageY = 0;
 
   private geo: GeoLib;
   private hitMat: THREE.MeshBasicMaterial;
@@ -74,6 +79,16 @@ export class CreatureActor {
   private sitAmt = 0;
   private armRaise = 0;
   private disposed = false;
+  private stageFacing = 0;
+  private stageTarget: { x: number; z: number; y: number; facing: number } | null = null;
+  private stageCenterX = 0;
+  private stageCenterZ = 0;
+  private stageHalfDepth = 3;
+  private stagePath: THREE.Vector2[] = [];
+  private walkingStage = false;
+  private leavingStage = false;
+  private moveT = 0;
+  private blocker: ((x: number, z: number) => boolean) | null = null;
 
   constructor(uid: string, def: CreatureDef, opts: ActorOpts, geo: GeoLib, onFx: (a: CreatureActor, k: ReactionKind) => void) {
     this.uid = uid;
@@ -158,17 +173,73 @@ export class CreatureActor {
   }
 
   setAnchor(x: number, z: number): void {
-    if (!this.anchored) {
-      this.anchored = true;
-      this.pos.set(x, z);
-    }
+    const jumped = !this.anchored || this.leavingStage;
+    if (!this.anchored) this.anchored = true;
+    this.leavingStage = false;
     this.anchor.set(x, z);
-    // if we drifted far away from a moved anchor, walk back
-    if (this.pos.distanceTo(this.anchor) > 3.4) {
+    // Snap when first placed, after leaving a stage, or when the anchor moved far away.
+    if (jumped || this.pos.distanceTo(this.anchor) > 3.4) {
       this.pos.set(x, z);
       this.state = 'idle';
       this.wait = 0.8 + Math.random() * 1.5;
     }
+  }
+
+  /** Test used to keep wander targets outside buildings. */
+  setBlocker(fn: ((x: number, z: number) => boolean) | null): void {
+    this.blocker = fn;
+  }
+
+  /** True while the creature walks from its home spot to the stage. */
+  get walkingToStage(): boolean {
+    return this.walkingStage;
+  }
+
+  /** True when this creature already stands on or walks to the given stage spot. */
+  isStageTarget(x: number, z: number): boolean {
+    return !!this.stageTarget && Math.hypot(this.stageTarget.x - x, this.stageTarget.z - z) < 0.01;
+  }
+
+  /**
+   * Send the creature to a stage spot. It follows `path` waypoints (the last one is the spot),
+   * climbs the front steps and then faces the stage front and performs.
+   */
+  setBandSpot(
+    spot: { x: number; z: number; y: number; facing: number },
+    opts: { path: { x: number; z: number }[]; centerX: number; centerZ: number; halfDepth: number },
+  ): void {
+    const same = this.stageTarget
+      && Math.abs(this.stageTarget.x - spot.x) < 0.01
+      && Math.abs(this.stageTarget.z - spot.z) < 0.01
+      && Math.abs(this.stageTarget.y - spot.y) < 0.01;
+    if (same && (this.onStage || this.walkingStage)) return;
+    this.stageTarget = { ...spot };
+    this.stageFacing = spot.facing;
+    this.stageCenterX = opts.centerX;
+    this.stageCenterZ = opts.centerZ;
+    this.stageHalfDepth = opts.halfDepth;
+    this.leavingStage = false;
+    this.anchor.set(spot.x, spot.z);
+    this.stagePath = opts.path.map((p) => new THREE.Vector2(p.x, p.z));
+    const last = this.stagePath[this.stagePath.length - 1];
+    if (!last || Math.hypot(last.x - spot.x, last.y - spot.z) > 0.001) {
+      this.stagePath.push(new THREE.Vector2(spot.x, spot.z));
+    }
+    this.walkingStage = true;
+    this.onStage = false;
+    this.state = 'idle';
+    this.spawnT = Math.min(this.spawnT, 0.5);
+  }
+
+  /** Leave the stage. The next setAnchor() snaps the creature back to its home spot. */
+  clearBandSpot(): void {
+    if (!this.onStage && !this.walkingStage && !this.stageTarget) return;
+    this.onStage = false;
+    this.walkingStage = false;
+    this.stageTarget = null;
+    this.stagePath.length = 0;
+    this.stageY = 0;
+    this.leavingStage = true;
   }
 
   setBeat(beatFloat: number, energy: number): void {
@@ -187,7 +258,7 @@ export class CreatureActor {
   /** World-space point near the creature's chest for camera focus and particles. */
   getFocus(out: THREE.Vector3): THREE.Vector3 {
     const s = this.rig.scale;
-    return out.set(this.pos.x, s * (this.rig.bodyY + 0.25) + 0.15, this.pos.y);
+    return out.set(this.pos.x, this.stageY + s * (this.rig.bodyY + 0.25) + 0.15, this.pos.y);
   }
 
   update(dt: number, time: number, neighbours: CreatureActor[], musicOn: boolean): void {
@@ -195,32 +266,79 @@ export class CreatureActor {
     const d = Math.min(dt, 0.05);
     const rig = this.rig;
     const energy = musicOn ? this.energy : 0;
-    const sit = !this.playing && !this.reactKind;
+    const sit = !this.playing && !this.reactKind && !this.walkingStage;
     this.sitAmt = damp(this.sitAmt, sit ? 1 : 0, 6, d);
     const hungry = this.hunger < 25;
     if (this.spawnT < 1) this.spawnT = Math.min(1, this.spawnT + d * 2.2);
 
-    // ------------------------------------------------ gentle wandering
-    if (!sit && !this.reactKind) {
+    // ------------------------------------------------ walk to the stage along the path, then climb up
+    if (this.walkingStage && this.stageTarget) {
+      const speed = (hungry ? 1.6 : 2.2) * Math.max(0.75, Math.min(1.25, rig.scale));
+      let remaining = speed * d;
+      while (remaining > 0 && this.stagePath.length) {
+        const wp = this.stagePath[0];
+        const dx = wp.x - this.pos.x;
+        const dz = wp.y - this.pos.y;
+        const dd = Math.hypot(dx, dz);
+        if (dd <= Math.max(remaining, 0.02)) {
+          this.pos.set(wp.x, wp.y);
+          remaining -= dd;
+          this.stagePath.shift();
+          if (dd > 0.001) this.targetFacing = Math.atan2(dx, dz);
+        } else {
+          this.pos.x += (dx / dd) * remaining;
+          this.pos.y += (dz / dd) * remaining;
+          this.targetFacing = Math.atan2(dx, dz);
+          remaining = 0;
+        }
+      }
+      if (this.stagePath.length === 0) {
+        this.pos.set(this.stageTarget.x, this.stageTarget.z);
+        this.stageY = this.stageTarget.y;
+        this.onStage = true;
+        this.walkingStage = false;
+        this.state = 'idle';
+        this.wait = 0.6 + Math.random() * 1.2;
+      } else {
+        // rise smoothly on the front steps: local z goes from the footprint front edge to the platform edge
+        const ox = this.pos.x - this.stageCenterX;
+        const oz = this.pos.y - this.stageCenterZ;
+        const localZ = ox * Math.sin(this.stageFacing) + oz * Math.cos(this.stageFacing);
+        const ramp = Math.max(0, Math.min(1, (this.stageHalfDepth - localZ) / STAGE_RAMP));
+        this.stageY = this.stageTarget.y * ramp;
+      }
+    }
+    // ------------------------------------------------ gentle wandering (not on a stage)
+    if (!sit && !this.reactKind && !this.onStage && !this.walkingStage) {
       if (this.state === 'idle') {
         this.wait -= d;
         if (this.wait <= 0) {
-          const r = Math.random();
-          if (r < 0.62) {
-            const a = Math.random() * Math.PI * 2;
-            const rad = 0.35 + Math.random() * 0.85;
-            this.target.set(this.anchor.x + Math.cos(a) * rad, this.anchor.y + Math.sin(a) * rad);
-          } else {
-            this.target.set(this.anchor.x, this.anchor.y);
+          let ok = false;
+          for (let i = 0; i < 8 && !ok; i++) {
+            const r = Math.random();
+            if (r < 0.62) {
+              const a = Math.random() * Math.PI * 2;
+              const rad = 0.35 + Math.random() * 0.85;
+              this.target.set(this.anchor.x + Math.cos(a) * rad, this.anchor.y + Math.sin(a) * rad);
+            } else {
+              this.target.set(this.anchor.x, this.anchor.y);
+            }
+            ok = !this.blocker || !this.blocker(this.target.x, this.target.y);
           }
-          this.state = 'move';
+          if (ok) {
+            this.state = 'move';
+            this.moveT = 0;
+          } else {
+            this.wait = 0.8 + Math.random() * 1.5;
+          }
         }
       } else {
         const tx = this.target.x - this.pos.x;
         const tz = this.target.y - this.pos.y;
         const dist = Math.hypot(tx, tz);
         const speed = (hungry ? 0.5 : Math.hypot(tx, tz) > 0 ? 0.95 : 0.95) * Math.max(0.75, Math.min(1.25, rig.scale)) * (musicOn && energy > 0.2 ? 1.12 : 1);
-        if (dist < 0.06) {
+        this.moveT += d;
+        if (dist < 0.06 || this.moveT > 5) {
           this.state = 'idle';
           this.wait = 1.3 + Math.random() * 3.4;
         } else {
@@ -231,28 +349,33 @@ export class CreatureActor {
         }
       }
     }
-    // separation from neighbours
-    const sepR = 0.7 * Math.max(0.8, Math.min(1.25, rig.scale / 0.9));
-    for (const o of neighbours) {
-      if (o === this) continue;
-      const dx = this.pos.x - o.pos.x;
-      const dz = this.pos.y - o.pos.y;
-      const dd = Math.hypot(dx, dz);
-      if (dd > 0.001 && dd < sepR) {
-        const push = (sepR - dd) * 0.5 * d * 6;
-        this.pos.x += (dx / dd) * push;
-        this.pos.y += (dz / dd) * push;
+    // separation from neighbours and a loose leash to the anchor (not for stage performers or walkers)
+    if (!this.onStage && !this.walkingStage) {
+      const sepR = 0.7 * Math.max(0.8, Math.min(1.25, rig.scale / 0.9));
+      for (const o of neighbours) {
+        if (o === this) continue;
+        const dx = this.pos.x - o.pos.x;
+        const dz = this.pos.y - o.pos.y;
+        const dd = Math.hypot(dx, dz);
+        if (dd > 0.001 && dd < sepR) {
+          const push = (sepR - dd) * 0.5 * d * 6;
+          this.pos.x += (dx / dd) * push;
+          this.pos.y += (dz / dd) * push;
+        }
+      }
+      const lx = this.pos.x - this.anchor.x;
+      const lz = this.pos.y - this.anchor.y;
+      const ld = Math.hypot(lx, lz);
+      if (ld > 2.7 && this.anchored) {
+        this.pos.x = this.anchor.x + (lx / ld) * 2.7;
+        this.pos.y = this.anchor.y + (lz / ld) * 2.7;
       }
     }
-    // loose leash to anchor
-    const lx = this.pos.x - this.anchor.x;
-    const lz = this.pos.y - this.anchor.y;
-    const ld = Math.hypot(lx, lz);
-    if (ld > 2.7 && this.anchored) {
-      this.pos.x = this.anchor.x + (lx / ld) * 2.7;
-      this.pos.y = this.anchor.y + (lz / ld) * 2.7;
-    }
-    if (this.state === 'move' && !sit && !this.reactKind) {
+    if (this.walkingStage) {
+      this.facing = lerpAngle(this.facing, this.targetFacing, 1 - Math.exp(-9 * d));
+    } else if (this.onStage) {
+      this.facing = lerpAngle(this.facing, this.stageFacing, 1 - Math.exp(-6 * d));
+    } else if (this.state === 'move' && !sit && !this.reactKind) {
       this.facing = lerpAngle(this.facing, this.targetFacing, 1 - Math.exp(-9 * d));
     }
 
@@ -335,7 +458,7 @@ export class CreatureActor {
     const shScale = rig.radius * base * 1.15 * (1 - Math.min(0.35, lift * 0.6));
     this.shadow.scale.set(shScale, shScale, 1);
     this.shadowMat.opacity = 0.22 * (1 - Math.min(0.5, lift * 0.8));
-    this.group.position.set(this.pos.x, 0, this.pos.y);
+    this.group.position.set(this.pos.x, this.stageY, this.pos.y);
     this.group.rotation.y = this.facing + spin;
 
     // ------------------------------------------------ face: blink, look, mouth
@@ -354,7 +477,7 @@ export class CreatureActor {
     this.lookT -= d;
     if (this.lookT <= 0) {
       this.lookT = 1.2 + Math.random() * 2.8;
-      this.lookTarget = this.state === 'move' ? 0 : (Math.random() - 0.5) * 0.75;
+      this.lookTarget = (this.state === 'move' || this.walkingStage) ? 0 : (Math.random() - 0.5) * 0.75;
     }
     this.lookCur = damp(this.lookCur, this.lookTarget, 5, d);
     for (const p of [rig.pupilL, rig.pupilR]) {

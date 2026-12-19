@@ -42,6 +42,26 @@ export function canLiveIn(creature: CreatureDef, habitatDef: BuildingDef): boole
   return creature.elements.some((e) => habitatDef.habitat!.elements.includes(e));
 }
 
+/** Number of band places on a stage building (0 when the building is not a stage). */
+export function bandSlots(def: BuildingDef | null | undefined): number {
+  return def?.stage?.slots ?? 0;
+}
+
+/** The band of a stage, in stage slot order. Drops missing creatures, duplicates and extra entries past the slots. */
+export function bandMembers(b: PlacedBuilding, creatures: Record<string, OwnedCreature>): string[] {
+  const slots = bandSlots(BUILDINGS[b.defId]);
+  if (slots <= 0 || !Array.isArray(b.band)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const u of b.band) {
+    if (out.length >= slots) break;
+    if (seen.has(u) || !creatures[u]) continue;
+    seen.add(u);
+    out.push(u);
+  }
+  return out;
+}
+
 export function totalAppeal(island: IslandState): number {
   let sum = 0;
   for (const b of island.buildings) {

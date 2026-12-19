@@ -387,6 +387,8 @@ export interface BuildingDef {
   generator?: { resource: 'coins' | 'gems' | 'essence' | 'fragments'; amount: number; intervalSeconds: number; capacity: number };
   /** Breeding structure link. */
   breedStructure?: BreedStructureId;
+  /** Stage: creatures can join a band here and perform on it. */
+  stage?: { slots: number };
   /** Decoration appeal value used for happiness aura. */
   appeal?: number;
   /** Musical structure: alters island music (adds backing instrument). */
@@ -418,6 +420,8 @@ export interface PlacedBuilding {
   /** Incubator / nursery state. */
   hatch?: HatchEgg | null;
   /** Musical structure instanced state. */
+  /** Stage state: creature uids in the band, in stage slot order. */
+  band?: string[];
   builtAt: number;
 }
 

@@ -126,6 +126,20 @@ export function migrateSave(raw: unknown): PlayerState | null {
         if (!out.creatures[cuid] || !isl.buildings.some((b) => b.uid === a.habitatUid)) delete isl.assignments[cuid];
       }
     }
+    // Drop stage band entries for creatures that no longer exist or appear twice
+    for (const id of ISLAND_IDS) {
+      const isl = out.islands[id];
+      for (const b of isl.buildings) {
+        if (!Array.isArray(b.band)) continue;
+        const seen = new Set<string>();
+        b.band = b.band.filter((u) => {
+          if (seen.has(u) || !out.creatures[u]) return false;
+          seen.add(u);
+          return true;
+        });
+        if (b.band.length === 0) delete b.band;
+      }
+    }
     return out;
   } catch {
     return null;

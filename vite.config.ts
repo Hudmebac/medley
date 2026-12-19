@@ -1,4 +1,8 @@
 import { defineConfig } from 'vitest/config';
+import { fileURLToPath, URL } from 'node:url';
+
+/** Multi-page site: Home, the game shell and the two static pages. */
+const page = (name: string) => fileURLToPath(new URL(name, import.meta.url));
 
 export default defineConfig({
   base: './',
@@ -8,6 +12,14 @@ export default defineConfig({
     target: 'es2022',
     chunkSizeWarningLimit: 1800,
     sourcemap: false,
+    rollupOptions: {
+      input: {
+        home: page('index.html'),
+        play: page('play.html'),
+        lore: page('lore.html'),
+        howto: page('how-to.html'),
+      },
+    },
   },
   test: {
     include: ['tests/**/*.test.ts'],

@@ -11,15 +11,28 @@ Every creature has a voice. Every island has a song.
 - **Art and audio:** 100% procedural and original. No external asset files, no sample libraries. See [docs/ASSETS.md](docs/ASSETS.md).
 - **Icons:** an original "sun-seal" SVG icon set (`src/ui/icons.ts`), drawn in code. No emoji and no icon fonts.
 
+## Pages
+
+The site has four pages:
+
+| Page | File | What it is |
+|---|---|---|
+| Home | `index.html` | The front page. Links to Lore, Play Game and How Tos. |
+| Play Game | `play.html` | The game (3D island, canvas, UI). |
+| Lore | `lore.html` | The world of Helios: the Conductor, the ten islands, creatures, the Chorus and the festivals. |
+| How Tos | `how-to.html` | Simple guides for starting, feeding, collecting, building, breeding, shaping the sound, quests, saving and controls. |
+
+The three pages outside the game share `src/site.css`. `vite.config.ts` builds all four pages as a multi-page site.
+
 ## Quick start
 
-Windows: double-click **`play.bat`**. It installs packages on the first run, builds the game, starts the local server and opens the game in your browser at http://127.0.0.1:4173. Keep the small "Helios Medley server" window open while you play; close it to stop the server. Node.js 18 or newer is needed.
+Windows: double-click **`play.bat`**. It installs packages on the first run, builds the game, starts the local server and opens the home page in your browser at http://127.0.0.1:4173. Press **Play Game** to start. Keep the small "Helios Medley server" window open while you play; close it to stop the server. Node.js 18 or newer is needed.
 
 Or from a terminal:
 
 ```bash
 npm install
-npm run dev        # http://127.0.0.1:5173
+npm run dev        # home: http://127.0.0.1:5173/  game: http://127.0.0.1:5173/play.html
 ```
 
 Production build and local preview:
@@ -33,7 +46,7 @@ Checks:
 
 ```bash
 npm run typecheck  # tsc --noEmit
-npm test           # vitest run (77 unit tests)
+npm test           # vitest run (104 unit tests)
 npm run smoke      # headless-Chrome playthrough; needs `npm run preview` running
 ```
 
@@ -67,6 +80,10 @@ Controls: drag to orbit, scroll/pinch to zoom, right-drag, Shift-drag or two-fin
 ## Project layout
 
 ```
+index.html    Home page (static, src/site.css)
+play.html     Game shell (loads src/main.ts and src/styles.css)
+lore.html     Lore page (static)
+how-to.html   How Tos page (static)
 src/core/     shared types, constants, RNG, grid math, event emitter, service interfaces
 src/data/     all content: creatures, islands, buildings, foods, breeding, quests, events, social
 src/audio/    Web Audio music engine: synth, patterns, SFX, mixer

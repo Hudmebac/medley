@@ -304,3 +304,55 @@ Running record of decisions and state for **Helios: Medley**. Newest entries at 
 - `tsc` 0 errors; vitest 84/84; build OK (JS 1,185.50 kB / 315.11 kB gzip, CSS 43.33 kB / 9.94 kB gzip); smoke 108/108, 0 console errors.
 - Screenshot reviewed: 33b-hover-creature.png shows the "Pipmoss  Lv 1" pill next to the cursor over the creature on the island.
 - Not verified: real devices and touch (no hover on touch by design); sound (unchanged). No commit.
+
+## Session 19 — Home page, Lore page and How Tos page (2026-12-19)
+
+### What changed
+- Site is now multi-page (`vite.config.ts` rollupOptions input: home=index.html, play=play.html, lore=lore.html, howto=how-to.html; base './').
+  - `index.html` = new static Home page (body.home): logo, tagline, intro, three link cards to Play Game (`play.html`), Lore (`lore.html`), How Tos (`how-to.html`); header nav and footer on every page. Does not load game code.
+  - `play.html` = old game shell (loads `/src/styles.css` and `/src/main.ts`), title "Helios: Medley — Play".
+  - `lore.html` = "The Lore of Helios": Conductor, ten islands (name, subtitle, description taken from island data), creatures/voices, Chorus + Helios Circle (noted as local simulation), four festivals.
+  - `how-to.html` = 11 guides with a contents bar (start, care, collect, build/upgrade, expand land, breed, shape the sound, quests/festivals, save, controls, tips).
+  - `src/site.css` = shared static-page stylesheet in the game palette/fonts (fixed gradient sky with orbs, header pill nav with aria-current, cards, TOC chips, responsive, prefers-reduced-motion). No emoji.
+- `tools/smoke.mjs`: `BASE`/`PAGE_URL` helpers (the script shadows global URL, so no `new URL`); starts on the home page, checks home links, opens lore.html and how-to.html in a second tab (screenshots 00b/00c) and closes it, then clicks `a[href="play.html"]` and continues on the title screen. +3 checks (108 → 111).
+- `tests/site.test.ts` (new, 4 tests): home links + no main.ts; play.html loads the game; lore/how-to links, ten islands, guide anchors; no emoji in the three static pages. 84 → 88 tests, 6 → 7 files.
+- `play.bat`: opens the Home page and says "Press Play Game to start." (CRLF kept).
+- Docs: README (Pages table, quick start, 88 tests, layout), AGENTS.md (Pages rule), DESIGN.md (Public site pages), TESTING.md (88/88, 111/111, phase 1 = 46, site.test bullet, build sizes, screenshots), KNOWN_ISSUES.md (session 19), ROADMAP.md (session 19).
+
+### Results
+- `tsc` 0 errors; vitest 88/88 (7 files); build OK: dist has index.html, play.html, lore.html, how-to.html, assets/site-*.css 7.68 kB (gzip 2.47), play CSS 43.33 kB (9.94), JS 1,185.50 kB (315.11). All four pages served 200 on preview.
+- Smoke 111/111, 0 console errors. Screenshots reviewed: 00-home.png (three link cards), 00b-lore.png (Ten Islands grid), 00c-howto.png (contents chips + sections).
+- Not committed or pushed (first commit 00fe732 was pushed in the previous turn; the user did not ask to publish these changes yet). Not verified on real phones.
+
+## Session 20 — Creatures stay outside buildings + Moonlit Stage band (2026-12-19)
+
+### What changed
+- **No clipping into buildings** (`src/render/collision.ts`, new pure module): `footprintRect`, `isBlocked`, `pushOut` (nearest free spot: axis exits, corners, far exits), `stageSpot` (STAGE_PLATFORM_Y 0.46, 4 local slots, front centre = [0, 0.85]).
+  - Renderer keeps `colliders` rebuilt in `syncBuildings` (rotatedSize + blockCenter → footprint). Every frame, non-stage actors are pushed out (`pushOut` with CREATURE_PAD 0.5). Habitat anchors now sit 1.0 outside the wall (rect-edge distance) and step outward 0.6 if blocked; plaza anchors pushed out. Actors get a blocker (`setBlocker`) so wander targets avoid buildings; 'move' state times out after 5 s (slides along walls).
+  - CreatureActor: public `onStage`, `stageY`; `setBlocker`, `setBandSpot(x,z,y,facing)` (teleport + small pop, holds pos, faces stage front), `clearBandSpot` (+ `leavingStage` so next setAnchor snaps home). On-stage actors skip wander, separation, leash and push-out; they groove/sit with the song like others. `getFocus`, selection ring y, group.position.y include stageY.
+- **Stage band:** `deco_stage` (Moonlit Stage) gets `stage: { slots: 3 }` + tags; description updated. `PlacedBuilding.band?: string[]` (creature uids, slot order; optional, old saves fine). rules.ts: `bandSlots`, `bandMembers` (drops missing/dupes, caps at slots). Game: `addToBand`, `removeFromBand`, `bandStageOf`, private `stripFromBands` (called in startBreed for both parents, assignCreature travel to another island, unassignCreature). Band members can be from collection or any home on the island; they keep home/coins/voice. `renderCreatureList` includes band members (even unassigned) with `bandUid`/`bandSlot`; RenderCreature got those fields. migrateSave drops missing/duplicate band entries.
+  - UI: stage card branch in ui-hud.ts (`Band n/3`, member rows with role label + remove, `Add a performer` picker reusing assignPickerFor, stage picker branch in renderAssignPicker, action `band-add`/`band-remove` in ui.ts); creature sheet home note "On stage at the …"; build card tag "Stage: band of 3"; how-to.html section 4 gets 2 new bullets (stage band, no clipping).
+  - Renderer test helper `layoutSnapshot()` (creatures + footprints), optional in WorldRendererLike.
+- Tests: new `tests/stage.test.ts` (11 tests); smoke +4 checks in phase 2 before Settings (place stage from Extras tab, picker lists free creatures, creatures join band → "Band 3/3", layout snapshot: band members on stage footprint + no other creature inside a footprint). 99 unit tests / 8 files; 115 smoke checks.
+- Docs: TESTING.md, DESIGN.md (two new sections), KNOWN_ISSUES.md, ROADMAP.md (session 20), README (99 tests).
+
+### Results
+- tsc 0; vitest 99/99; build OK (play JS 1,193.60 kB, gzip 317.42); smoke 115/115, 0 console errors, EXIT=0.
+- Stage checks in smoke: stage at (2,4) → center (-5,-1); band on stage at (-5,-0.15), (-3.55,-1.25), (-6.45,-1.25) (matches stageSpot); 0 clipping among others; 6 footprints. Screenshots 36c/36d reviewed: band list + 3 creatures on the platform facing front.
+- Not committed/pushed at the end of session 20. Not verified on real devices.
+
+## Session 21 — Band members walk to the stage, then commit and push (2026-12-19)
+
+### What changed
+- **Walk to the stage:** `setBandSpot` no longer teleports a band member. It stores the stage target and a path; the actor walks at 2.2 units/s (1.6 when hungry) around buildings, climbs the front steps (stage height ramps from 0 to `STAGE_PLATFORM_Y` over `STAGE_RAMP` = 1.0 unit of local depth), then sets `onStage = true` and faces the stage front. `walkingToStage` is true during the walk; `isStageTarget(x,z)` avoids restarting an unchanged walk; `clearBandSpot` resets target/path and height.
+- `src/render/collision.ts`: added `findWalkPath` (Dijkstra over padded footprint corners, returns waypoints after start ending at the goal), `stageApproach` (front-centre spot outside the padded footprint), `insideRect`, `STAGE_RAMP`.
+- `src/render/renderer.ts`: `AnchorTarget` now carries the stage centre, half depth and a free approach point (pushed out of other buildings); `applyAnchor` plans the path with `findWalkPath` (pad + 0.06) from the creature's current spot to the approach, then to the stage spot; slot changes while on stage walk straight across the platform. New actors that start in a band spawn at their home/plaza anchor and then walk. Push-out skips actors that are on stage or walking. `layoutSnapshot()` adds `walking`.
+- `src/render/creatures.ts`: stage walk fields and logic; walkers skip wander, separation, leash and sitting while walking.
+- UI/docs: `how-to.html` says band members walk from home to the stage; DESIGN, TESTING, KNOWN_ISSUES, ROADMAP, README counts updated.
+- Tests: `tests/stage.test.ts` grows to 16 (approach spot at every rotation, clear walk, walk around a building, walk past a building, walk from a wall edge). Smoke stage step now has 5 checks (new: band members are walking before they are on stage; the on-stage layout check polls until the walk finishes, up to 180 s (headless software WebGL runs at about 2-3 fps and one test path is about 22 units long)). 104 unit tests / 8 files; 116 smoke checks.
+
+### Results
+- tsc 0; vitest 104/104; build OK (play JS 1,197.39 kB, gzip 318.85); smoke 116/116, 0 console errors, EXIT=0.
+- Stage smoke result: 3 band members walking right after joining; they reached the stage after 144.8 s in headless software WebGL (path about 22 units around buildings); final spots matched `stageSpot` (Pipmoss -5,-0.15; Thornquill -3.55,-1.25; Thumpot -6.45,-1.25); 0 clipping among others. Screenshot 36d reviewed: the 3 band members on the platform facing front.
+- Committed and pushed all session 19, 20 and 21 changes to `origin master` (user asked to publish and include walk to stage).
+- Not verified on real devices; the look of the climb and the walk speed were only seen in headless Chrome screenshots/polls.

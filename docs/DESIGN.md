@@ -13,6 +13,26 @@ You are a **Conductor** on Helios, a group of islands where every creature sings
 5. **Shape the sound** — the main activity. In **Sounds**, mute or unmute a voice with one tap, solo it, use the presets (All on, Voices only, Band only), set volumes, switch island styles, save a mix as a song and share a song code. Each different voice type singing adds a **Chorus Bonus** of +5% coins (max +35%). Muted voices do not count.
 6. **Progress** — get Conductor XP from quests, feeding, building, breeding, hatching, discoveries and evolutions. Unlock islands, buildings, species and events.
 
+## Public site pages
+
+- `index.html` is the Home page: the logo, the tagline and three link cards to **Play Game** (`play.html`), **Lore** (`lore.html`) and **How Tos** (`how-to.html`). It does not load the game code.
+- `lore.html` tells the story of Helios: the Conductor, the ten islands (name, subtitle and short description for each), creatures and voices, the Chorus and the Helios Circle, and the four festivals.
+- `how-to.html` has 11 short guides: start playing, care for creatures, collect coins and food, build and upgrade, expand land, breed new voices, shape the sound, quests and festivals, save your progress, controls and tips.
+- `play.html` is the game shell (the former `index.html`). The three static pages share `src/site.css`; the game keeps `src/styles.css`. `vite.config.ts` lists all four pages as build inputs, so `dist/` has `index.html`, `play.html`, `lore.html` and `how-to.html`, joined by relative links.
+
+## Creatures outside buildings (no clipping)
+
+- The renderer keeps a list of building footprints on the current island (world rectangles from the rotated grid block, grown by 0.5 units = the creature body radius). The logic is pure and lives in `src/render/collision.ts`.
+- Every frame, each creature that is not on a stage or walking there is pushed out of every footprint to the nearest free spot (`pushOut`). Habitat ring anchors start 1.0 unit outside the wall and step outward if another building is there. Wander targets are picked with a blocker test so creatures do not walk into a building; a "move" state also ends after 5 seconds if a creature cannot reach its target (it slides along walls).
+- Unassigned creatures near the plaza are pushed out of footprints too.
+- Band members walk around footprints: `findWalkPath` builds a shortest path around the padded building rectangles (visibility graph of corners) from home to a free approach spot in front of the stage steps (`stageApproach`). Walkers skip the per-frame push-out during the short climb onto the platform.
+
+## Moonlit Stage band
+
+- `deco_stage` ("Moonlit Stage", 3x3, level 9, 4000 coins, Appeal +15) is a stage with `stage: { slots: 3 }` in its building def. The band is stored on the building as `band: string[]` (creature uids, in stage slot order); band members can live on any island or in the collection. They keep their home, coins and voice.
+- Stage card: "Band n/3" with a list of performers (role label, leave button) and an "Add a performer" picker. Creatures that are busy breeding cannot join. Adding a creature to a stage removes it from any other stage band. A breeding parent leaves its band when breeding starts; moving a creature to the collection (or to another island) removes it from bands.
+- `Game.renderCreatureList()` marks band members with `bandUid` and `bandSlot` (and includes band members from the collection). New band members start at their home (or plaza) spot and walk to the stage: they follow the path around buildings to the front steps, then climb onto the platform (`STAGE_RAMP` over the last 1.0 unit, from the footprint front edge to the platform edge). During the walk `walking = true` and `onStage = false`; they do not wander or sit. When they reach the spot, `onStage = true`, they face the stage front (same rotation as the model) and perform. A slot change walks across the platform. On stage they do not wander and the footprint push-out does not apply to them. With the music on they groove and sing with the beat like every other creature; with the music off they sit.
+
 ## Sound-first layout
 
 - **7 nav tabs:** Island, Creatures, Breed, **Sounds** (gold), Build, Quests, More. Market, Events, Circle and Settings live in the **More** hub. Events and gift badges sit on More. The active state of those four panels highlights More.

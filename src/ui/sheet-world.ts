@@ -149,6 +149,7 @@ export function renderBuildPanel(ctx: SheetCtx): string {
     if (d.farm) tags.push(`Plots ${d.farm.plots} · ${d.farm.recipes.map((r) => FOODS[r].name).join(', ')}`);
     if (d.generator) tags.push(`+${d.generator.amount} ${d.generator.resource} every ${fmtTime(d.generator.intervalSeconds)} · cap ${d.generator.capacity}`);
     if (d.musical) tags.push(`Adds ${d.musical.name} to the band`);
+    if (d.stage) tags.push(`Stage: band of ${d.stage.slots}`);
     if (d.appeal) tags.push(`Appeal +${d.appeal}`);
     if (d.maxLevel > 1) tags.push(`Upgrades: ${d.maxLevel} levels`);
     if (d.maxCount) tags.push(`Max ${d.maxCount} per island`);

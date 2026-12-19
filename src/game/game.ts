@@ -578,14 +578,28 @@ export class Game {
 
   renderCreatureList(): RenderCreature[] {
     const isl = this.island();
+    // Stage bands: creature uid -> stage building + place on the stage.
+    const bands = new Map<string, { uid: string; slot: number }>();
+    for (const b of isl.buildings) {
+      if (!R.bandSlots(BUILDINGS[b.defId])) continue;
+      R.bandMembers(b, this.state.creatures).forEach((u, i) => {
+        if (bands.has(u)) return;
+        bands.set(u, { uid: b.uid, slot: i });
+      });
+    }
+    // creatures that live on this island, plus band members that are still in the collection
+    const uids = new Set<string>([...Object.keys(isl.assignments), ...bands.keys()]);
     const out: RenderCreature[] = [];
-    for (const [cuid, a] of Object.entries(isl.assignments)) {
+    for (const cuid of uids) {
       const c = this.state.creatures[cuid];
       if (!c) continue;
+      const a = isl.assignments[cuid];
       const chId = `cr_${cuid}`;
       const audible = this.override === null && !c.muted && (this.soloChannel === null || this.soloChannel === chId);
+      const band = bands.get(cuid);
       out.push({
-        uid: cuid, speciesId: c.speciesId, stage: c.stage, level: c.level, habitatUid: a.habitatUid, slot: a.slot,
+        uid: cuid, speciesId: c.speciesId, stage: c.stage, level: c.level, habitatUid: a?.habitatUid ?? null, slot: a?.slot ?? 0,
+        bandUid: band?.uid ?? null, bandSlot: band?.slot ?? 0,
         skinId: c.skinId, playing: audible, hunger: c.hunger, happiness: c.happiness, name: c.nickname || CREATURES[c.speciesId]?.name,
       });
     }
@@ -1436,6 +1450,9 @@ export class Game {
       id: uid('breed'), parentA, parentB, parentSpecies: [a.speciesId, bb.speciesId], startedAt: now, endsAt: now + duration * 1000,
       structure: structureId, outcomeUidSeed: seed, outcome: childId, hatchAt: now + (duration + incubation) * 1000,
     };
+    // Parents leave the stage while they are busy breeding.
+    this.stripFromBands(parentA);
+    this.stripFromBands(parentB);
     b.breed = job;
     this.audio.playSfx('confirm');
     this.toast(`Breeding started! ${duration}s to lay the egg.`, 'good', '💞');
@@ -1631,6 +1648,7 @@ export class Game {
     for (const id of ISLAND_IDS) {
       const a = this.state.islands[id].assignments[creatureUid];
       if (a && a.habitatUid === habitatUid && id === isl.id) return true;
+      if (id !== isl.id) this.stripFromBands(creatureUid, id);
       delete this.state.islands[id].assignments[creatureUid];
     }
     isl.assignments[creatureUid] = { habitatUid, slot };
@@ -1664,8 +1682,82 @@ export class Game {
     return false;
   }
 
+  // ------------------------------------------------------------------ stage band
+
+  /** Stage where the creature performs on the active island, or null. */
+  bandStageOf(creatureUid: string): { building: PlacedBuilding; slot: number } | null {
+    const isl = this.island();
+    for (const b of isl.buildings) {
+      if (!R.bandSlots(BUILDINGS[b.defId])) continue;
+      const slot = R.bandMembers(b, this.state.creatures).indexOf(creatureUid);
+      if (slot >= 0) return { building: b, slot };
+    }
+    return null;
+  }
+
+  addToBand(stageUid: string, creatureUid: string): boolean {
+    const isl = this.island();
+    const b = R.buildingById(isl, stageUid);
+    const def = b ? BUILDINGS[b.defId] : null;
+    const slots = R.bandSlots(def);
+    const c = this.state.creatures[creatureUid];
+    const cdef = c ? CREATURES[c.speciesId] : null;
+    if (!b || !def || slots <= 0 || !c || !cdef) return false;
+    const band = R.bandMembers(b, this.state.creatures);
+    if (band.includes(creatureUid)) return true;
+    const cname = c.nickname || cdef.name;
+    if (this.busyCreatureUids().has(creatureUid)) {
+      this.toast(`${cname} is busy breeding.`, 'warn');
+      this.audio.playSfx('error');
+      return false;
+    }
+    if (band.length >= slots) {
+      this.toast(`The band on the ${def.name} is full (${slots}/${slots}).`, 'warn');
+      this.audio.playSfx('error');
+      return false;
+    }
+    this.stripFromBands(creatureUid);
+    b.band = [...band, creatureUid];
+    this.audio.playSfx('confirm');
+    this.toast(`${cname} joined the band on the ${def.name}!`, 'good', '🎶');
+    this.override = null;
+    this.refreshScene();
+    this.saveNow();
+    this.emitState();
+    return true;
+  }
+
+  removeFromBand(stageUid: string, creatureUid: string): boolean {
+    const isl = this.island();
+    const b = R.buildingById(isl, stageUid);
+    if (!b || !R.bandSlots(BUILDINGS[b.defId]) || !b.band?.includes(creatureUid)) return false;
+    const c = this.state.creatures[creatureUid];
+    const cname = c ? (c.nickname || CREATURES[c.speciesId]?.name || 'Creature') : 'Creature';
+    b.band = b.band.filter((u) => u !== creatureUid);
+    if (b.band.length === 0) delete b.band;
+    this.audio.playSfx('cancel');
+    this.toast(`${cname} left the stage.`, 'info');
+    this.refreshScene();
+    this.saveNow();
+    this.emitState();
+    return true;
+  }
+
+  /** Remove a creature from every stage band (all islands, or one island). */
+  private stripFromBands(creatureUid: string, islandId?: IslandId): void {
+    for (const id of ISLAND_IDS) {
+      if (islandId && id !== islandId) continue;
+      for (const b of this.state.islands[id].buildings) {
+        if (!b.band?.includes(creatureUid)) continue;
+        b.band = b.band.filter((u) => u !== creatureUid);
+        if (b.band.length === 0) delete b.band;
+      }
+    }
+  }
+
   unassignCreature(creatureUid: string): boolean {
     let removed = false;
+    this.stripFromBands(creatureUid);
     for (const id of ISLAND_IDS) {
       if (this.state.islands[id].assignments[creatureUid]) { delete this.state.islands[id].assignments[creatureUid]; removed = true; }
     }

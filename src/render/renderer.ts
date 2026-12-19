@@ -18,8 +18,20 @@ import { IslandWorld } from './world';
 import { ParticlePool } from './effects';
 import { CreatureActor, type ReactionKind } from './creatures';
 import { BuildingVisual, createBuildingVisual } from './buildings';
+import {
+  CREATURE_PAD, findWalkPath, footprintRect, insideRect, isBlocked, pushOut, stageApproach, stageSpot, type Footprint,
+} from './collision';
 
 type Quality = 'low' | 'medium' | 'high';
+
+interface AnchorTarget {
+  x: number;
+  z: number;
+  y: number;
+  facing: number | null;
+  onStage: boolean;
+  stage?: { uid: string; centerX: number; centerZ: number; halfDepth: number; approach: { x: number; z: number } };
+}
 
 interface CamPose {
   target: THREE.Vector3;
@@ -58,6 +70,8 @@ export class HeliosRenderer implements WorldRendererLike {
   private buildings = new Map<string, BuildingVisual>();
   private tokenBadges = new Map<string, number>();
   private creatureList: RenderCreature[] = [];
+  /** Building footprints on the current island (world rectangles) for creature collision. */
+  private colliders: Footprint[] = [];
   private pool: ParticlePool | null = null;
 
   private quality: Quality = 'high';
@@ -246,6 +260,7 @@ export class HeliosRenderer implements WorldRendererLike {
     for (const b of this.buildings.values()) b.dispose();
     this.buildings.clear();
     this.creatureList = [];
+    this.colliders = [];
     if (this.world) {
       this.world.dispose();
       this.world = null;
@@ -344,6 +359,12 @@ export class HeliosRenderer implements WorldRendererLike {
       a.setBeat(this.beatFloat, beatEnergy);
       a.update(dt, this.time, neighbours, active);
     }
+    // keep every creature that is not on a stage or walking there outside the building footprints
+    for (const a of neighbours) {
+      if (a.onStage || a.walkingToStage) continue;
+      const p = pushOut(this.colliders, a.pos.x, a.pos.y, CREATURE_PAD);
+      if (p.moved) a.pos.set(p.x, p.z);
+    }
     // buildings
     for (const b of this.buildings.values()) b.update(dt, this.time, beatInfo, now, active);
     // particles
@@ -366,7 +387,7 @@ export class HeliosRenderer implements WorldRendererLike {
       if (a && this.selRing) {
         const s = a.rig.scale;
         this.selRing.visible = true;
-        this.selRing.position.set(a.pos.x, 0.07, a.pos.y);
+        this.selRing.position.set(a.pos.x, 0.07 + a.stageY, a.pos.y);
         const rad = Math.max(0.8, a.rig.radius * s * 1.45);
         this.selRing.scale.set(rad * 1.0, rad * 1.0, rad * 1.0);
       }
@@ -628,6 +649,17 @@ export class HeliosRenderer implements WorldRendererLike {
   }
 
   /** Screen position (CSS pixels) of a creature's chest. Used by the hover tooltip and tests. */
+  /** Test helper: creature positions and building footprints of the current island. */
+  layoutSnapshot(): {
+    creatures: { uid: string; x: number; z: number; onStage: boolean; walking: boolean }[];
+    footprints: { uid: string; minX: number; maxX: number; minZ: number; maxZ: number }[];
+  } {
+    return {
+      creatures: [...this.actors.values()].map((a) => ({ uid: a.uid, x: a.pos.x, z: a.pos.y, onStage: a.onStage, walking: a.walkingToStage })),
+      footprints: this.colliders.map((c) => ({ ...c })),
+    };
+  }
+
   creatureToScreen(uid: string): { x: number; y: number } | null {
     if (!this.canvas) return null;
     const a = this.actors.get(uid);
@@ -752,35 +784,93 @@ export class HeliosRenderer implements WorldRendererLike {
         this.buildings.delete(uid);
       }
     }
+    this.colliders = [];
+    for (const p of buildings) {
+      const def = BUILDINGS[p.defId];
+      if (!def) continue;
+      const { w: rw, h: rh } = rotatedSize(def.w, def.h, p.rotation);
+      const c = blockCenter(p.gridX, p.gridY, rw, rh);
+      this.colliders.push(footprintRect(p.uid, c.x, c.z, rw, rh));
+    }
     this.reanchorCreatures();
   }
 
-  private anchorFor(rc: RenderCreature): { x: number; z: number } {
+  private anchorFor(rc: RenderCreature): AnchorTarget {
+    // Band members stand on the stage platform.
+    if (rc.bandUid) {
+      const v = this.buildings.get(rc.bandUid);
+      if (v?.def.stage) {
+        const { w: rw, h: rh } = rotatedSize(v.def.w, v.def.h, v.placed.rotation);
+        const c = blockCenter(v.placed.gridX, v.placed.gridY, rw, rh);
+        const s = stageSpot(c.x, c.z, v.placed.rotation, rc.bandSlot ?? 0);
+        const halfDepth = (rh * GRID_CELL) / 2;
+        const rawApproach = stageApproach(c.x, c.z, v.placed.rotation, halfDepth);
+        const free = pushOut(this.colliders, rawApproach.x, rawApproach.z, CREATURE_PAD + 0.06);
+        const approach = { x: free.x, z: free.z };
+        return {
+          x: s.x, z: s.z, y: s.y, facing: s.facing, onStage: true,
+          stage: { uid: v.uid, centerX: c.x, centerZ: c.z, halfDepth, approach },
+        };
+      }
+    }
     if (rc.habitatUid) {
       const v = this.buildings.get(rc.habitatUid);
       if (v) {
         const def = v.def;
         const { w: rw, h: rh } = rotatedSize(def.w, def.h, v.placed.rotation);
         const c = blockCenter(v.placed.gridX, v.placed.gridY, rw, rh);
-        const baseR = Math.max(0.95 * Math.max(rw, rh) + 1.3, 2.9);
+        const hw = (rw * GRID_CELL) / 2;
+        const hd = (rh * GRID_CELL) / 2;
         const slot = Math.max(0, rc.slot);
         const a = 0.75 + slot * 2.399 + (hashString(rc.uid) % 100) * 0.003;
-        const r = baseR * (1 + 0.26 * (slot % 2));
-        return { x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r };
+        const dx = Math.cos(a);
+        const dz = Math.sin(a);
+        // start 1 unit outside the habitat wall and step further out for other slots or a neighbour building
+        const edge = Math.min(hw / Math.max(0.0001, Math.abs(dx)), hd / Math.max(0.0001, Math.abs(dz)));
+        let r = edge + 1.0 + 0.45 * (slot % 2);
+        for (let i = 0; i < 8 && isBlocked(this.colliders, c.x + dx * r, c.z + dz * r); i++) r += 0.6;
+        const p = pushOut(this.colliders, c.x + dx * r, c.z + dz * r);
+        return { x: p.x, z: p.z, y: 0, facing: null, onStage: false };
       }
     }
     const h = hashString(rc.uid);
     const a = ((h % 628) / 100) * 1.0;
     const r = 1.1 + ((h >> 4) % 7) * 0.3;
-    return { x: Math.cos(a) * r, z: Math.sin(a) * r };
+    const p = pushOut(this.colliders, Math.cos(a) * r, Math.sin(a) * r);
+    return { x: p.x, z: p.z, y: 0, facing: null, onStage: false };
+  }
+
+  private applyAnchor(a: CreatureActor, an: AnchorTarget): void {
+    if (an.onStage && an.facing !== null && an.stage) {
+      if (a.isStageTarget(an.x, an.z)) return;
+      let path: { x: number; z: number }[];
+      const fp = this.colliders.find((c) => c.uid === an.stage!.uid);
+      const alreadyOnStage = a.onStage || (!!fp && insideRect(fp, a.pos.x, a.pos.y));
+      if (alreadyOnStage) {
+        // Slot change on the stage: walk straight across the platform.
+        path = [{ x: an.x, z: an.z }];
+      } else {
+        const walkPad = CREATURE_PAD + 0.06;
+        const start = pushOut(this.colliders, a.pos.x, a.pos.y, walkPad);
+        if (start.moved) a.pos.set(start.x, start.z);
+        const toApproach = findWalkPath(this.colliders, { x: a.pos.x, z: a.pos.y }, an.stage.approach, walkPad);
+        path = [...toApproach, { x: an.x, z: an.z }];
+      }
+      a.setBandSpot(
+        { x: an.x, z: an.z, y: an.y, facing: an.facing },
+        { path, centerX: an.stage.centerX, centerZ: an.stage.centerZ, halfDepth: an.stage.halfDepth },
+      );
+    } else {
+      a.clearBandSpot();
+      a.setAnchor(an.x, an.z);
+    }
   }
 
   private reanchorCreatures(): void {
     for (const rc of this.creatureList) {
       const a = this.actors.get(rc.uid);
       if (!a) continue;
-      const an = this.anchorFor(rc);
-      a.setAnchor(an.x, an.z);
+      this.applyAnchor(a, this.anchorFor(rc));
     }
   }
 
@@ -795,19 +885,23 @@ export class HeliosRenderer implements WorldRendererLike {
       const anchor = this.anchorFor(rc);
       let a = this.actors.get(rc.uid);
       if (!a) {
+        // New band members start at their home spot (not on the stage) and walk there.
+        const spawn = rc.bandUid ? this.anchorFor({ ...rc, bandUid: null, bandSlot: 0 }) : anchor;
         a = new CreatureActor(
           rc.uid, def,
-          { stage: rc.stage, level: rc.level, skinId: rc.skinId, playing: rc.playing, hunger: rc.hunger, happiness: rc.happiness, anchorX: anchor.x, anchorZ: anchor.z, name: rc.name },
+          { stage: rc.stage, level: rc.level, skinId: rc.skinId, playing: rc.playing, hunger: rc.hunger, happiness: rc.happiness, anchorX: spawn.x, anchorZ: spawn.z, name: rc.name },
           this.geo, (actor, kind) => this.onCreatureFx(actor, kind),
         );
         this.actors.set(rc.uid, a);
         this.scene.add(a.group);
+        a.setBlocker((x, z) => isBlocked(this.colliders, x, z, CREATURE_PAD));
+        this.applyAnchor(a, anchor);
       } else {
         a.setStage(rc.stage);
         a.setSkin(rc.skinId);
         a.setPlaying(rc.playing);
         a.setVitals(rc.hunger, rc.happiness);
-        a.setAnchor(anchor.x, anchor.z);
+        this.applyAnchor(a, anchor);
         a.level = rc.level;
         a.name = rc.name;
       }

@@ -36,6 +36,10 @@ export interface RenderCreature {
   habitatUid: string | null;
   /** Slot index inside that habitat's ring. */
   slot: number;
+  /** Stage building where the creature performs as a band member, or null. */
+  bandUid?: string | null;
+  /** Place on the stage (0 = front centre). */
+  bandSlot?: number;
   skinId?: string;
   /** True when this creature is audible in the current mix. */
   playing: boolean;
@@ -71,6 +75,11 @@ export interface WorldRendererLike {
   syncBuildings(buildings: PlacedBuilding[]): void;
   /** Reconcile creatures (spawn, despawn, stage/skin changes, habitat + slot, playing state). */
   syncCreatures(creatures: RenderCreature[]): void;
+  /** Debug snapshot of creature ground positions and building footprints (used by tests). */
+  layoutSnapshot?(): {
+    creatures: { uid: string; x: number; z: number; onStage: boolean; walking: boolean }[];
+    footprints: { uid: string; minX: number; maxX: number; minZ: number; maxZ: number }[];
+  };
   setSelected(sel: { type: 'creature' | 'building' | 'plot'; id: string } | null): void;
   /** Ghost preview while placing/moving. Cells outside the grid or that collide are shown red when valid=false. */
   setPlacement(preview: PlacementPreview | null): void;

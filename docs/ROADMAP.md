@@ -85,6 +85,26 @@
 - **Tests:** 2 new smoke checks: a real mouse move to Pipmoss's screen point shows the tag with "Pipmoss" and its level; moving the mouse away hides it. New renderer helper `creatureToScreen(uid)` for the test.
 - Results: 84 unit tests, 108 play-test checks, 0 console errors.
 
+## Done in the v1.0 cycle (2026-12-19, session 19) — home page, lore and how-tos
+
+- **Home page at `index.html`:** logo, tagline, a short intro and three link cards: **Play Game** (`play.html`), **Lore** (`lore.html`) and **How Tos** (`how-to.html`). The Home page does not load the game code.
+- **Lore page:** the Conductor, the ten islands (name, subtitle and description from the game data), creatures and voices, the Chorus and the Helios Circle, and the four festivals.
+- **How Tos page:** 11 short guides with a contents bar: start playing, care, collect, build and upgrade, expand land, breed, shape the sound, quests and festivals, save, controls and tips. They cover the newer rules too (parent order chances, one egg per pair, Claimed tab, hover tag).
+- **Game page:** the game shell moved to `play.html`. All four pages are Vite multi-page inputs with relative links; the static pages use a new `src/site.css` in the same colours and fonts as the game.
+- **Tests:** new `tests/site.test.ts` (4 tests: home links and no game script, `play.html` loads the game, lore/how-to links and content, no emoji); 3 new smoke checks (Home links, Lore and How Tos pages load in a second tab, the Play Game link opens the game). The smoke test now starts at the site root and clicks through to the game.
+- Results: 88 unit tests (7 files), 111 play-test checks, 0 console errors.
+
+## Done in the v1.0 cycle (2026-12-19, session 20) — stage band and clean movement
+
+- **No more clipping into buildings:** creatures stay outside every building footprint. `src/render/collision.ts` holds the pure footprint, blocker, push-out and stage-spot maths; the renderer updates footprints on every building sync, pushes creatures out each frame and habitat anchors sit outside the walls.
+- **Moonlit Stage band:** the Moonlit Stage is now a working stage. Add up to 3 creatures on its card; they stand on the platform in three places, face the front and perform with the island song. They keep their home, coins and voice. Breeding parents leave the stage; moving a creature away removes it from the band.
+- **Tests:** new `tests/stage.test.ts` (11 tests); 4 new smoke checks (place the stage, picker lists free creatures, band members join and show "Band N/3", layout snapshot proves band members are on the stage and no other creature is inside a footprint). Results: 99 unit tests (8 files), 115 play-test checks, 0 console errors.
+
+## Done in the v1.0 cycle (2026-12-19, session 21) — band members walk to the stage
+
+- **Walk to the stage:** adding a creature to the Moonlit Stage band now makes it walk from its home (or plaza) spot to the stage instead of appearing on it. It follows a shortest path around building footprints to a free spot in front of the steps, climbs onto the platform, then turns to the front and performs. A slot change walks across the stage; leaving the stage still returns the creature to its home spot.
+- **Tests:** `tests/stage.test.ts` now has 16 tests (approach spot at every rotation, clear walk, walk around one building, walk past a building, walk from a wall edge); 1 new smoke check proves new band members are walking before they are on the stage, and the stage layout check waits for the walk to finish. Results: 104 unit tests (8 files), 116 play-test checks, 0 console errors.
+
 ## Next — v1.0 "Full Chorus"
 
 1. **Listen and tune audio** on real speakers and headphones: loudness across voices and themes, timing when the tab is in the background, iOS and Android audio start.

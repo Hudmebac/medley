@@ -27,7 +27,8 @@ timeout /t 3 /nobreak >nul
 start "" "http://127.0.0.1:4173/"
 
 echo.
-echo The game is open in your browser: http://127.0.0.1:4173/
+echo The home page is open in your browser: http://127.0.0.1:4173/
+echo Press Play Game to start.
 echo Keep the small "Helios Medley server" window open while you play.
 echo Close that window to stop the server.
 timeout /t 5 /nobreak >nul
