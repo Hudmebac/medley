@@ -1,0 +1,97 @@
+import type { CreatureDef } from '../../core/types';
+import { mkStages } from './helpers';
+
+/** Frozen Kingdom and Celestial Heights roster (6 species). */
+export const FROZEN_CREATURES: CreatureDef[] = [
+  {
+    id: 'frostbun', name: 'Frostbun', title: 'The Snow Harpist', species: 'Snowkit',
+    elements: ['ice'], category: 'instrumental', archetype: 'strings', rarity: 'common',
+    description: 'A fluffy snow-rabbit with icicle ears. Frostbun plucks a tiny harp made of icicles and leaves little snowflake sparkles with every hop.',
+    personality: 'Shy, sweet, warms up quickly to kind players.',
+    favoriteFoods: ['moonmelon', 'crystalpear'], favoriteDecoration: 'deco_lantern',
+    model: {
+      bodyPlan: 'quadruped', size: 0.8, bodyColor: '#cdeeff', bellyColor: '#ffffff', accentColor: '#8fb8ff', eyeColor: '#2a4a7a', pattern: 'none',
+      features: { ears: 'long', horns: 'none', tail: 'fluffy', arms: 'none', legs: 'stubby', extra: ['ice', 'sparkles'] },
+      instrument: 'harp', accessoryColor: '#8fb8ff', emissive: '#bfe9ff',
+    },
+    skins: [{ id: 'rosefrost', name: 'Rose Frost', priceGems: 22, bodyColor: '#ffd0e4', bellyColor: '#fff5fa', accentColor: '#ff8fc4' }],
+    music: { voice: 'str-harp', altVoice: 'str-pluck', harmony: 'third', role: 'harmony', register: 1, density: 0.5, seed: 151 },
+    breedSeconds: 55, coinRate: 10, baseXp: 92, maxLevel: 30,
+    stages: mkStages(1.15), unlock: { island: 'frozen', method: 'market', priceCoins: 12000 }, callSfx: 'purr',
+  },
+  {
+    id: 'snowl', name: 'Snowl', title: 'The Whistling Owl', species: 'Frostowl',
+    elements: ['ice', 'air'], category: 'vocal', archetype: 'whistler', rarity: 'uncommon',
+    description: 'A round snow owl with frosty ear tufts. Snowl\'s whistle is so pure and cold that you can see each note as a tiny puff of mist.',
+    personality: 'Wise, quiet, surprisingly funny.',
+    favoriteFoods: ['moonmelon', 'honeydrop'], favoriteDecoration: 'deco_windchime',
+    model: {
+      bodyPlan: 'bird', size: 0.95, bodyColor: '#e8f6ff', bellyColor: '#ffffff', accentColor: '#7fd6ff', eyeColor: '#ffd23f', pattern: 'spots',
+      features: { ears: 'tuft', wings: 'feather', tail: 'fluffy', arms: 'none', legs: 'claw', extra: ['ice'] },
+      instrument: 'none', accessoryColor: '#7fd6ff',
+    },
+    music: { voice: 'vox-whistle', altVoice: 'wind-flute', harmony: 'fifth', role: 'melody', register: 1, density: 0.5, seed: 152 },
+    breedSeconds: 75, coinRate: 12, baseXp: 96, maxLevel: 30,
+    stages: mkStages(1.15), unlock: { island: 'frozen', method: 'breed' }, callSfx: 'whistle',
+  },
+  {
+    id: 'berglet', name: 'Berglet', title: 'The Glacier Baritone', species: 'Icebergling',
+    elements: ['ice', 'earth'], category: 'vocal', archetype: 'deepbass', rarity: 'uncommon',
+    description: 'A chunky little glacier with a single ice-spike horn. Berglet hums deep bass notes that make the snow vibrate like a drum skin.',
+    personality: 'Slow, sturdy, gives the warmest hugs.',
+    favoriteFoods: ['emberroot', 'glowloaf'], favoriteDecoration: 'deco_statue',
+    model: {
+      bodyPlan: 'blob', size: 1.3, bodyColor: '#9fd8f5', bellyColor: '#eaf9ff', accentColor: '#457b9d', eyeColor: '#14304a', pattern: 'none',
+      features: { ears: 'none', horns: 'single', tail: 'none', arms: 'short', legs: 'stubby', extra: ['ice', 'crystals'] },
+      instrument: 'bass', accessoryColor: '#457b9d', emissive: '#a8e4ff',
+    },
+    music: { voice: 'vox-deep', altVoice: 'synth-pad', harmony: 'seventh', role: 'bass', register: -2, density: 0.45, seed: 153 },
+    breedSeconds: 75, coinRate: 12, baseXp: 96, maxLevel: 30,
+    stages: mkStages(1.15), unlock: { island: 'frozen', method: 'breed' }, callSfx: 'rumble',
+  },
+  {
+    id: 'lumoth', name: 'Lumoth', title: 'The Glowmoth', species: 'Glowmoth',
+    elements: ['light'], category: 'instrumental', archetype: 'experimental', rarity: 'common',
+    description: 'A gentle moth with wings that glow like stained glass. Lumoth\'s wingbeats shake tiny crystal bells that hang from its antennae.',
+    personality: 'Gentle, hopeful, drawn to music.',
+    favoriteFoods: ['sunberry', 'honeydrop'], favoriteDecoration: 'deco_lantern',
+    model: {
+      bodyPlan: 'insectoid', size: 0.85, bodyColor: '#ffe08a', bellyColor: '#fffbe6', accentColor: '#ff9ff3', eyeColor: '#5a3a1a', pattern: 'spots',
+      features: { ears: 'none', horns: 'antenna', wings: 'membrane', tail: 'none', arms: 'none', legs: 'stubby', extra: ['sparkles', 'aura'] },
+      instrument: 'chime', accessoryColor: '#ff9ff3', emissive: '#ffe08a',
+    },
+    music: { voice: 'special-chime', altVoice: 'elec-bell', harmony: 'sixth', role: 'ambient', register: 1, density: 0.45, seed: 161 },
+    breedSeconds: 60, coinRate: 12, baseXp: 100, maxLevel: 30,
+    stages: mkStages(1.2), unlock: { island: 'celestial', method: 'market', priceCoins: 32000 }, callSfx: 'chime',
+  },
+  {
+    id: 'sunpip', name: 'Sunpip', title: 'The Dawn Finch', species: 'Dawnfinch',
+    elements: ['light', 'air'], category: 'vocal', archetype: 'singer', rarity: 'uncommon',
+    description: 'A tiny golden finch with a halo of light above its head. Sunpip sings the first note of every morning, and the whole island wakes up smiling.',
+    personality: 'Optimistic, loud for its size, loves heights.',
+    favoriteFoods: ['sunberry', 'glowcorn'], favoriteDecoration: 'deco_windchime',
+    model: {
+      bodyPlan: 'bird', size: 0.85, bodyColor: '#ffcf5c', bellyColor: '#fff6cf', accentColor: '#ff8fab', eyeColor: '#3a2a0a', pattern: 'none',
+      features: { ears: 'tuft', wings: 'feather', tail: 'long', arms: 'none', legs: 'stubby', extra: ['halo', 'sparkles'] },
+      instrument: 'none', accessoryColor: '#ff8fab', emissive: '#ffe9a8',
+    },
+    music: { voice: 'vox-air', altVoice: 'vox-choir', harmony: 'ninth', role: 'vocals', register: 2, density: 0.55, seed: 162 },
+    breedSeconds: 80, coinRate: 14, baseXp: 110, maxLevel: 30,
+    stages: mkStages(1.2), unlock: { island: 'celestial', method: 'breed' }, callSfx: 'chirp',
+  },
+  {
+    id: 'glimfish', name: 'Glimfish', title: 'The Lantern Glider', species: 'Lanternfin',
+    elements: ['water', 'light'], category: 'instrumental', archetype: 'experimental', rarity: 'rare',
+    description: 'A floating fish with a glowing lure that pulses like a soft metronome. Glimfish drifts through the air, leaving slow rings of light.',
+    personality: 'Serene, floaty, easily amazed.',
+    favoriteFoods: ['moonmelon', 'melodybisque'], favoriteDecoration: 'deco_fountain',
+    model: {
+      bodyPlan: 'floating', size: 0.95, bodyColor: '#5fb8ff', bellyColor: '#e6f7ff', accentColor: '#ffe08a', eyeColor: '#0f2a5a', pattern: 'scales',
+      features: { ears: 'none', horns: 'antenna', wings: 'membrane', tail: 'fin', arms: 'none', legs: 'float', extra: ['bubbles', 'sparkles'] },
+      instrument: 'chime', accessoryColor: '#ffe08a', emissive: '#a8dcff',
+    },
+    music: { voice: 'special-halo', altVoice: 'special-chime', harmony: 'octave', role: 'ambient', register: 0, density: 0.4, seed: 163 },
+    breedSeconds: 100, coinRate: 16, baseXp: 120, maxLevel: 35,
+    stages: mkStages(1.25), unlock: { island: 'celestial', method: 'breed' }, callSfx: 'bubble',
+  },
+];

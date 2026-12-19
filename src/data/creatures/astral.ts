@@ -1,0 +1,96 @@
+import type { CreatureDef } from '../../core/types';
+import { mkStages } from './helpers';
+
+/** Astral Sanctuary and Arcane Nexus roster (6 species). */
+export const ASTRAL_CREATURES: CreatureDef[] = [
+  {
+    id: 'orbitlo', name: 'Orbitlo', title: 'The Startail', species: 'Startail',
+    elements: ['cosmic'], category: 'special', archetype: 'celestial', rarity: 'common',
+    description: 'A bouncy little star-creature that orbits a tiny moon. Orbitlo rings a bell made of stardust and giggles as the planets spin around it.',
+    personality: 'Whimsical, spacey, counts stars to fall asleep.',
+    favoriteFoods: ['moonmelon', 'honeydrop'], favoriteDecoration: 'gen_starlamp',
+    model: {
+      bodyPlan: 'floating', size: 1.05, bodyColor: '#6c7bff', bellyColor: '#d6dcff', accentColor: '#ffe08a', eyeColor: '#ffffff', pattern: 'spots',
+      features: { ears: 'none', horns: 'antenna', tail: 'ribbon', arms: 'short', legs: 'float', extra: ['ring', 'sparkles', 'aura'] },
+      instrument: 'bell', accessoryColor: '#ffe08a', emissive: '#8f9bff',
+    },
+    music: { voice: 'special-cosmic', altVoice: 'special-halo', harmony: 'third', role: 'ambient', register: 1, density: 0.45, seed: 191 },
+    breedSeconds: 70, coinRate: 16, baseXp: 130, maxLevel: 30,
+    stages: mkStages(1.35), unlock: { island: 'astral', method: 'market', priceCoins: 70000 }, callSfx: 'chime',
+  },
+  {
+    id: 'nebulyn', name: 'Nebulyn', title: 'The Cloud Leviathan', species: 'Cloudwhale',
+    elements: ['cosmic', 'water'], category: 'special', archetype: 'mythical', rarity: 'epic',
+    description: 'A gentle whale that swims through the night sky like a slow river. Nebulyn sings long, layered choir notes that make constellations shimmer.',
+    personality: 'Calm, enormous-hearted, sings to the moon.',
+    favoriteFoods: ['starfeast', 'moonmelon'], favoriteDecoration: 'gen_starlamp',
+    model: {
+      bodyPlan: 'floating', size: 1.8, bodyColor: '#7f8cff', bellyColor: '#e6e9ff', accentColor: '#7be0ff', eyeColor: '#1a1f5a', pattern: 'gradient',
+      features: { ears: 'none', horns: 'none', wings: 'membrane', tail: 'fin', arms: 'none', legs: 'float', extra: ['bubbles', 'ring', 'sparkles'] },
+      instrument: 'pad', accessoryColor: '#7be0ff', emissive: '#9fa8ff',
+    },
+    music: { voice: 'vox-choir', altVoice: 'synth-pad', harmony: 'fifth', role: 'ambient', register: -2, density: 0.5, seed: 192 },
+    breedSeconds: 150, coinRate: 24, baseXp: 190, maxLevel: 40,
+    stages: mkStages(1.45), unlock: { island: 'astral', method: 'breed' }, callSfx: 'bubble',
+  },
+  {
+    id: 'stellark', name: 'Stellark', title: 'The Zodiac Foal', species: 'Zodiacorn',
+    elements: ['cosmic', 'magic'], category: 'special', archetype: 'rare', rarity: 'rare',
+    description: 'A starry little unicorn with a spiral horn that glows like a comet. Stellark leaves constellations in its hoofprints and rings like crystal when it gallops.',
+    personality: 'Graceful, dreamy, a little dramatic.',
+    favoriteFoods: ['crystalpear', 'starfeast'], favoriteDecoration: 'deco_stage',
+    model: {
+      bodyPlan: 'quadruped', size: 1.3, bodyColor: '#8f8cff', bellyColor: '#ffe6ff', accentColor: '#ffe08a', eyeColor: '#4fd1ff', pattern: 'spots',
+      features: { ears: 'pointed', horns: 'single', tail: 'ribbon', arms: 'none', legs: 'hoof', extra: ['crystals', 'aura', 'ring'] },
+      instrument: 'none', accessoryColor: '#ffe08a', emissive: '#b5c0ff',
+    },
+    music: { voice: 'special-crystal', altVoice: 'special-chime', harmony: 'ninth', role: 'melody', register: 1, density: 0.55, seed: 193 },
+    breedSeconds: 120, coinRate: 22, baseXp: 170, maxLevel: 35,
+    stages: mkStages(1.4), unlock: { island: 'astral', method: 'breed' }, callSfx: 'chime',
+  },
+  {
+    id: 'runelet', name: 'Runelet', title: 'The Hex Bun', species: 'Hexbun',
+    elements: ['magic'], category: 'instrumental', archetype: 'synth', rarity: 'common',
+    description: 'A bouncy Bun with glowing rune markings and long ribbon-like ears. Runelet taps a floating rune pad that sprinkles arpeggios into the air.',
+    personality: 'Impish, clever, giggles at its own spells.',
+    favoriteFoods: ['honeydrop', 'sunberry'], favoriteDecoration: 'music_synth',
+    model: {
+      bodyPlan: 'biped', size: 0.75, bodyColor: '#ff8fc4', bellyColor: '#ffe6f2', accentColor: '#4fd1ff', eyeColor: '#3a1040', pattern: 'spots',
+      features: { ears: 'long', horns: 'none', tail: 'fluffy', arms: 'short', legs: 'stubby', extra: ['sparkles', 'gem'] },
+      instrument: 'keys', accessoryColor: '#4fd1ff', emissive: '#ff9fdc',
+    },
+    music: { voice: 'synth-arp', altVoice: 'synth-lead', harmony: 'fourth', role: 'electronic', register: 0, density: 0.6, seed: 201 },
+    breedSeconds: 65, coinRate: 15, baseXp: 125, maxLevel: 30,
+    stages: mkStages(1.3), unlock: { island: 'whisperwood', method: 'market', priceCoins: 18000 }, callSfx: 'chirp',
+  },
+  {
+    id: 'mystiquil', name: 'Mystiquil', title: 'The Quill Scribe', species: 'Quillmonk',
+    elements: ['magic', 'air'], category: 'instrumental', archetype: 'woodwind', rarity: 'uncommon',
+    description: 'A tall, scholarly creature covered in feather-quills. Mystiquil plays a reed pipe with trilling runs, and the notes hang in the air as glowing script.',
+    personality: 'Thoughtful, bookish, secretly a show-off.',
+    favoriteFoods: ['berrytart', 'honeydrop'], favoriteDecoration: 'deco_arch',
+    model: {
+      bodyPlan: 'biped', size: 1.0, bodyColor: '#a66ff0', bellyColor: '#f0e0ff', accentColor: '#ffe08a', eyeColor: '#2a0f4f', pattern: 'stripes',
+      features: { ears: 'long', horns: 'crown', wings: 'feather', tail: 'ribbon', arms: 'long', legs: 'claw', extra: ['sparkles'] },
+      instrument: 'flute', accessoryColor: '#ffe08a', emissive: '#c9a8ff',
+    },
+    music: { voice: 'wind-reed', altVoice: 'wind-flute', harmony: 'seventh', role: 'harmony', register: 0, density: 0.55, seed: 202 },
+    breedSeconds: 100, coinRate: 20, baseXp: 150, maxLevel: 30,
+    stages: mkStages(1.4), unlock: { island: 'arcane', method: 'breed' }, callSfx: 'whistle',
+  },
+  {
+    id: 'heliarch', name: 'Heliarch', title: 'The First Voice', species: 'Sunwyrm',
+    elements: ['light', 'cosmic', 'magic'], category: 'special', archetype: 'legendary', rarity: 'mythic',
+    description: 'The oldest song in Helios, given form. Heliarch is a radiant sun-serpent wreathed in wings of light. Legends say that when Heliarch sings, new islands rise from the sea.',
+    personality: 'Majestic, serene, kind beyond measure.',
+    favoriteFoods: ['starfeast', 'prismmacaron'], favoriteDecoration: 'monu_helios',
+    model: {
+      bodyPlan: 'serpent', size: 1.9, bodyColor: '#ffd166', bellyColor: '#fff6d6', accentColor: '#ff5fa2', eyeColor: '#4fd1ff', pattern: 'scales',
+      features: { ears: 'none', horns: 'crown', wings: 'energy', tail: 'long', arms: 'short', legs: 'float', extra: ['halo', 'aura', 'sparkles', 'ring', 'gem'] },
+      instrument: 'none', accessoryColor: '#ff5fa2', emissive: '#ffd166',
+    },
+    music: { voice: 'special-halo', altVoice: 'special-cosmic', harmony: 'octave', role: 'special', register: 0, density: 0.6, seed: 203 },
+    breedSeconds: 360, coinRate: 45, baseXp: 320, maxLevel: 50,
+    stages: mkStages(1.8), unlock: { island: 'arcane', method: 'breed' }, callSfx: 'chime',
+  },
+];

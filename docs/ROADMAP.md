@@ -1,0 +1,106 @@
+# Roadmap
+
+## Done — v0.9.0 "First Light" (2026-12-18)
+
+- Playable 3D game in desktop and phone browsers: title, 7-step tutorial, 3D island with turn, zoom and pan, and placement mode.
+- 10 islands, 129 creatures (114 base + 15 event), 6 evolution stages, skins for 5 species, 47 buildings, 12 elements, 11 foods, 5 breeding structures, 18 explicit recipes.
+- Full economy: coins, gems, stars, essence, fragments, event currency, farms, kitchens, generators, appeal, silo, upgrades and land growth.
+- Layered music: 33 voices, 10 backing themes, 3 styles per island, mixer (mute/solo/volume), theme previews, songbook with replay and share/import codes, composer overrides.
+- 29 story quests, daily and weekly pools, 24 achievements, login streak, 4 seasonal events with reward tracks and shops.
+- Simulated Helios Circle social (visits, ratings, gifts, leaderboard) and a local profile.
+- Save system: autosave every 15 s, backup copy, migration, export/import codes, offline coins (8 h cap), welcome-back summary.
+- Access and settings: volumes, quality, reduce motion, particles, large text, high contrast, tips, privacy options.
+- Docs, 57 unit tests and a 24-check headless play test.
+
+## Done in the v1.0 cycle so far (2026-12-18, second session)
+
+- **3D canvas pick test**: added `renderer.gridToScreen` (also in the `WorldRendererLike` interface). The play test now uses real mouse clicks to pick the grove and the farm on the 3D canvas and to deselect on empty ground.
+- **Wider play test** (24 -> 47 checks): market buy, farm planting and harvest, placement rotate with the `R` key, building upgrade, land expansion, unlocking and travelling to Ember Highlands and back, settings switches, save code export/import through the UI, and the offline welcome-back modal after a simulated 2-hour gap.
+- **Bugs fixed**: Settings switches did nothing (`data-toggle` not handled); `collectAll()` did not add habitat coins to the balance; starter flow fixes from the first session.
+- **Mobile polish**: toasts sit below the top HUD on phones; nav bar fades at the right edge and scrolls the active button into view.
+- Checked every `data-act` button in the UI sources has a handler (none missing).
+
+## Done in the v1.0 cycle (2026-12-18, third session) — sound-first simplification
+
+- **Fewer tabs and less clutter:** nav cut from 10 to 7 tabs; Market, Events, Circle and Settings moved into the **More** hub; top HUD cut to Coins, Gems and total Food; Build tabs cut from 11 to 5 (All, Homes, Breeding, Food, Extras).
+- **Sounds as the main screen:** new Sounds panel with a Chorus Bonus header, All on / Voices only / Band only presets, large one-tap voice tiles (mute, solo, audition, volume), band and ambience rows, styles, theme previews, songbook, import and levels. Sounds is highlighted in gold in the nav, and the now-playing bar has a labelled **Mix** button.
+- **Sound control on the island:** the creature card has one-tap Voice on/off (mute) and Solo this voice.
+- **Chorus Bonus:** +5% coins per distinct singing voice type on an island (max +35%); muted voices do not count. Applied to habitat coins and income display.
+- **Sound goals and tutorial:** the new "Find Your Sound" story quest, daily and weekly mix goals, "Mix Master" achievement (20 mix changes) and a tutorial step that sends you to Sounds.
+- Phone fixes: one-row top HUD, level badge only on phones, all 7 nav tabs fit at 390 px, Mix button no longer clipped.
+- Results: 60 unit tests, 53 play-test checks, 0 console errors. Screenshots reviewed for the Sounds panel, More hub, build tabs, mobile HUD and mobile Sounds panel.
+
+## Done in the v1.0 cycle (2026-12-18, later sessions)
+
+- **Flicker fix:** farm and breeding cards and panels no longer replay their open animation when timers change the text (`still` class on redraws).
+- **Own sound for each character:** each character can pick its own voice style from the 33 available sounds (Singers, Instruments, Special sounds), right in its row in the Sounds panel. Different characters can use different sounds on one island. The choice is saved, heard at once, and kept in saved songs and share codes.
+- **Move picks any spot:** moving a building now accepts a click or tap anywhere on the island (ground, creatures, buildings, locked land shows the reason), the preview follows the mouse on desktop, and a second click on the same cell or **Move here** confirms.
+- **Clear food counts:** the HUD food pill is now a basket (🧺) for the total of all foods and opens the Market food list; feed lists show "N left" per food and the basket total; feed buttons show the total.
+- **Easier camera:** on-screen camera pad (pan arrows, reset, zoom), keyboard camera keys (arrows/WASD, + / −, Home), and **📍 Find on island** in the Creatures panel to jump the camera to a creature.
+- **Sound lab:** Tempo, beats & pitch card in Sounds (island tempo offset, beat swing, pitch shift, reset); harmony per character (3rd, 5th, octave) saved on the creature and in songs. BPM and key show in the now-playing bar and Sounds header.
+- **Easier Build menu:** item counts on the 5 tabs, search box, **Can build now** filter, plain category names, and "need X more coins" hints.
+- **Original icon set:** all emoji icons replaced by 152 hand-drawn "sun-seal" SVG glyphs (`src/ui/icons.ts`) with one look (round line shapes, warm gold accent). Covers nav tabs, HUD, elements, foods, voice styles, themes, buildings, archetypes, events, gifts and buttons. Old emoji values still map to glyphs.
+- **Triple roster, own harmony and alternative:** 129 species (114 base + 15 event). Every species has its own harmony (7 intervals: 3rd, 4th, 5th, 6th, 7th, octave, 9th; drum voices get a soft rhythm echo) and its own alternative voice. Sounds panel: **Alt** button, harmony picker with **Own** default and **Off**, ◆ mark for the alternative in the sound picker. 10 new event recipes (18 in total).
+- **Richer 3D models:** shared detail pass for all 47 buildings (contact shadow plus category props with motion), richer farms (fences, crop shapes for all 5 crops, watering can, scarecrow, fruit basket, ready sparkle), extra pieces on key structures (nest, kitchen, vault, wellspring, silo, temple, fusion, chamber, portal, fountain, statue, habitat), and every creature gets cheek blush, a soft ground shadow and a gentle idle head bob.
+- Results: 77 unit tests, 75 play-test checks, 0 console errors.
+
+## Done in the v1.0 cycle (2026-12-18, session 13) — land expansion and coin badge
+
+- **Land expansion rework:** the next plot always shows as pulsing gold tiles (no tap needed). Locked land is darker and wild (grass patches with rocks, pines and bushes) and clears as the cells unlock. Each expansion now gives +5% island coins (max +20% at 4 expansions) and 60 Conductor XP, not only tiles. The expansion sheet and the Islands panel show tiles open, the current land bonus and the next expansion (tiles, bonus, cost, level). Buying no longer flies the camera twice, and newly opened cells can be built on at once.
+- **Habitat coin badge:** every habitat with coins ready shows a pulsing gold coin badge above it with the amount to collect (canvas sprite). Tap the badge to collect: it plays the coin sound (`coin` SFX, panned by habitat position), a gold particle burst, a happy creature reaction and a toast. The badge hides when empty or after collecting and stays in sync on every tick. The habitat card's Collect button and the HUD Collect button work the same way.
+- **Play test:** the expansion check now plays with the real mouse (click a glowing gold tile, read the sheet, expand, verify the wild land clears and the gold tiles move, place a flowerbed on the new cell, check the Islands panel text). New coin badge checks click the badge with the real mouse and verify the amount, the coins paid, and that `playSfx('coin')` runs on a running AudioContext.
+- Results: 80 unit tests, 88 play-test checks, 0 console errors.
+
+## Done in the v1.0 cycle (2026-12-19, session 14) — clear upgrades
+
+- **Upgrade preview:** the building card now shows an **Upgrade to level N gives:** box with the exact before → after values (coins per resident, resident slots, yield per plot, storage and production, farm bonus, breeding or incubation time). The Upgrade button shows the next level and the coin cost, and the upgrade toast repeats the gain.
+- **Every upgrade now gives something:** breeding structures and nurseries had no level effect; they now cut breeding and incubation time by 10% per level (max -20%), including work already in progress. Farm and kitchen yield now rises by +1 per plot on every level (before, level 2 and level 4 gave no yield gain).
+- **Tests:** unit tests for `upgradeBenefits` (every upgradable building has a real change on every level, max level has none, concrete values per type) and for structure/nursery time bonuses; smoke checks for the upgrade preview box, the upgrade toast, the farm yield upgrade and the nest preview.
+- Results: 82 unit tests, 93 play-test checks, 0 console errors.
+
+## Done in the v1.0 cycle (2026-12-19, session 15) — quest list order and Claimed tab
+
+- **Claimable quests at the top:** every quest tab (Story, Daily, Weekly, Festival) and Achievements now sort finished quests that are ready to claim to the top, then quests still in progress. The sort is stable, so the game order stays inside each group.
+- **Claimed tab:** claimed quests and achievements leave their lists and move to a new **Claimed** tab at the end of the Quests panel, grouped by type. The tab label shows the count (for example "Claimed (1)"). Each tab shows a short note that claimed quests move to the Claimed tab, and an empty state when every quest in the tab is claimed.
+- **Tests:** 5 new smoke checks: the Claimed tab exists; the claimable Welcome quest is first in the Story list; after claiming it leaves the Story list and the Claimed tab shows "Claimed (1)"; the Claimed tab shows the quest with a Claimed chip and no Claim button; a finished daily quest moves to the top of the Daily list.
+- Results: 82 unit tests, 98 play-test checks, 0 console errors.
+
+## Done in the v1.0 cycle (2026-12-19, session 16) — parent order changes breeding chances
+
+- **Slot A leads the song:** the breeding chances now depend on the order of the parents. Each candidate's weight gets a stable tilt (x0.75 to x1.35) from the ordered pair (A, B, child). A x B and B x A show the same species pool with different percentages. Both orders are still valid pairs; the player can preview one order, swap the parents, and pick the odds they like. The breeding seed was already built from the ordered parent ids, so a swap also rolls a different child for the same seed.
+- **Preview text:** the possible offspring box now says "Parent A leads the song: swap A and B for different chances."
+- **Tests:** 1 new unit test (parent order changes the chances: same pool, valid chances that sum to 1, same order is repeatable, swapped order differs and can pick a different child with the same seed); 1 new smoke check that reads the Pipmoss x Thumpot preview, swaps the parents to Thumpot x Pipmoss, and confirms the same 4 offspring with different percentages.
+- Results: 83 unit tests, 99 play-test checks, 0 console errors.
+
+## Done in the v1.0 cycle (2026-12-19, session 17) — one egg per pair at a time
+
+- **Same pair blocked while an egg is on the way:** a breeding job or nursery egg from the same two species (in either slot order) blocks a new start of that pair. The breed preview shows a warm note instead of the offspring list and Start button, and `startBreed` refuses it without taking coins. The note names the offspring when the player already knows that species ("You already paired Pipmoss and Thumpot. Their egg on the way is Mosshorn. Hatch it first, then you can pair them again."); a new discovery stays hidden. After the egg is hatched (the offspring is released), the pair can breed again.
+- **Data:** breeding jobs and nursery eggs now store the parent species pair (`parentSpecies`), so the check still works after the parents are free or released. `Game.pendingPair(a, b)` scans all islands for a pending egg from that pair; `pendingPairMessage()` builds the note.
+- **Tests:** 1 new unit test (the pending pair message names the child only when it is known); 7 new smoke checks (blocked start in swapped order with no coins taken, hidden name for an unknown child, pair allowed again after the hatch, nursery placed, pair can start again, preview note with no Start button, `startBreed` refused).
+- Results: 84 unit tests, 106 play-test checks, 0 console errors.
+
+## Done in the v1.0 cycle (2026-12-19, session 18) — creature hover tag
+
+- **Name and level on mouseover:** hovering a creature on the 3D island shows a small tag next to the cursor with its name (nickname or species name) and level, for example "Pipmoss · Lv 3". The renderer raycasts the creature hit shapes on mouse move (no button held, mouse or pen only) and reports the creature id and cursor position; the game sends a `hover:creature` event; the UI positions `#hover-tip` inside the viewport. The tag hides when the mouse leaves the creature or the canvas, on drag start, when a panel or dialog opens, while placing or moving a building, and when the creature is removed.
+- **Tests:** 2 new smoke checks: a real mouse move to Pipmoss's screen point shows the tag with "Pipmoss" and its level; moving the mouse away hides it. New renderer helper `creatureToScreen(uid)` for the test.
+- Results: 84 unit tests, 108 play-test checks, 0 console errors.
+
+## Next — v1.0 "Full Chorus"
+
+1. **Listen and tune audio** on real speakers and headphones: loudness across voices and themes, timing when the tab is in the background, iOS and Android audio start.
+2. **Test on real devices**: real graphics cards, Safari/iOS, Firefox, Edge and low-end Android. Adjust the quality levels and effects for weak devices.
+3. **Human play test and balance**: early game (level 2 to 12), late island costs, breed timers, evolution essence and fragment rates, event point rates.
+4. **More play-test steps** for the systems not yet clicked through: evolution, kitchen meals, generators, Star Stall, event offers, nursery hatch, Circle gifts.
+5. **Small fixes**: toast overlap with the now-playing bar on phones.
+
+## Later — v1.1 and more
+
+- **Real cloud save and accounts** behind `Game.exportSave`/`importSave` and the load/save hooks in `state.ts`. Optional sign-in. Offline first, then sync.
+- **Real social backend** for the Helios Circle: shared composer profiles, song codes that open a playable island, real leaderboards, report tools.
+- **Optional rewarded ads** (never required, never pay-to-win) as an opt-in hook for bonus food or event currency, behind age settings. All game items stay free to earn without ads.
+- **Store-ready builds**: installable app (service worker) for offline play, icons and splash screens, mobile or desktop wrappers if wanted.
+- **More content**: more islands (12 to 15), more species per family, more hidden recipes, more event cycles per year, seasonal skins.
+- **Music upgrades**: export a saved mix to a WAV file, solo a voice from the journal, more backing themes, a shared song browser on the real backend.
+- **Translations**: move text into string tables, support right-to-left layout, add more font size steps.
+- **More access**: colour-blind element palettes, full keyboard and gamepad control, screen-reader notes for 3D changes, less camera shake.
+- **More automated tests**: multi-island play run, save-migration test files, a performance budget check.

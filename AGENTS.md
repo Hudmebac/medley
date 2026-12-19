@@ -1,0 +1,57 @@
+# AGENTS.md — Guide for AI contributors
+
+This file tells AI coding agents how to work on **Helios: Medley**.
+
+## Project in one paragraph
+
+Browser game built with Vite 6, TypeScript 5 (strict), Three.js 0.170 and the Web Audio API. Plain DOM/CSS UI, no framework. All content is data-driven under `src/data/`. All art and audio is procedural and original — never add copied names, art, music or assets from other games.
+
+## Commands
+
+| Task | Command |
+|---|---|
+| Dev server (127.0.0.1:5173) | `npm run dev` |
+| Typecheck | `npm run typecheck` (or `npx tsc --noEmit`) |
+| Build | `npm run build` |
+| Unit tests | `npm test` (or `npx vitest run`) |
+| Single test file | `npx vitest run tests/breeding.test.ts` |
+| Smoke test (needs preview server) | `npm run preview` then `npm run smoke` |
+
+On Windows use Git Bash with POSIX syntax. Start servers on `127.0.0.1` only. Put screenshots and browser profiles in the system temp folder, not in the repo.
+
+## Architecture rules
+
+- `src/core/` — shared contracts only (`types.ts`, `constants.ts`, `grid.ts`, `rng.ts`, `emitter.ts`, `services.ts`). No imports from `game`, `ui`, `render` or `audio`.
+- `src/data/` — pure content and pure content functions. No DOM, no Three.js, no Web Audio.
+- `src/game/rules.ts` — pure rules (feeding, coins, evolution, placement). Keep it free of side effects; add unit tests here first.
+- `src/game/state.ts` — save shape, migrations, encode/decode. Any new `PlayerState` field needs a default in `newPlayerState()` and a tolerant merge in `migrateSave()`.
+- `src/game/game.ts` — the only orchestrator. It mutates state, calls renderer/audio, emits `state`, `toast`, `discovery` and `music:snapshot` events, and saves.
+- `src/ui/` — renders HTML strings from state and dispatches `[data-act]` actions handled in `Ui.handleAction()` (`src/ui/ui.ts`). Never mutate game state directly from a sheet; call a `Game` method.
+- `src/render/` — Three.js only. Must implement `WorldRendererLike` from `src/core/services.ts`.
+- `src/audio/` — Web Audio only. Must implement `MusicEngineLike` from `src/core/services.ts`.
+
+## Conventions
+
+- Grid: 12x12, `GRID_CELL = 2`, world centre (−12..12). Cell centre `x = (gx + 0.5) * 2 − 12`. Building footprint top-left is at `gridX/gridY`; rotation swaps width and height.
+- A creature lives on exactly one island at a time via `IslandState.assignments[creatureUid] = { habitatUid, slot }`. Unassigned = "in collection".
+- Breeding structure ids are `nest | chamber | fusion | temple | portal` (`BREED_STRUCTURES`); building def ids are `breed_nest`, `breed_chamber`, ... (`BUILDINGS[b.defId].breedStructure` links them).
+- New species are discovered at hatch or market adoption through `registerDiscovery()`.
+- Save key: `helios-medley-save-v1` (`SAVE_KEY`). Never rename existing ids in save data; migrate instead.
+- Player-facing text: short, clear English. No pay-to-win, no mandatory ads, no punishing timers.
+- UI actions: add `data-act="name"` in the HTML and a `case 'name':` in `Ui.handleAction()`. Buttons that trigger game logic should be `<button>` elements and must have a text label or `aria-label`.
+- After changing state from a button handler, call `renderAll()` (or `renderPanel(true)` when only panel content changed).
+
+## Definition of done for a change
+
+1. `npx tsc --noEmit` passes.
+2. `npx vitest run` passes (add or update tests for rules, breeding, state or audio changes).
+3. `npm run build` passes.
+4. For UI or gameplay flow changes: rebuild, run `npm run preview` + `npm run smoke`, and look at the new screenshots in the temp folder. Report what you actually observed.
+5. Update `MEMORY.md` and the relevant `docs/*.md` if behaviour, data or limits changed.
+
+## Things not to do
+
+- Do not add external art/audio/font assets or copy content from other games.
+- Do not commit `node_modules/`, `dist/` or screenshots.
+- Do not add a backend, analytics, trackers or real payments without an explicit user request.
+- Do not weaken or delete failing tests to make a build pass.
