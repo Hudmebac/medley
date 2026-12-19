@@ -30,6 +30,8 @@ The site has four pages:
 
 The four pages outside the game share `src/site.css`. `vite.config.ts` builds all five pages as a multi-page site. Download buttons are inline with the page content (hero and choice cards), never fixed in the bottom-right corner where the hosting banner sits.
 
+The site is published on GitHub Pages: `https://hudmebac.github.io/medley/`. The built `dist/` folder is pushed to the `gh-pages` branch and GitHub Pages serves that branch. After site changes, run `npm run build` and push the new `dist/` contents to `gh-pages` again.
+
 ## Quick start
 
 Windows: double-click **`play.bat`**. It installs packages on the first run, builds the game, starts the local server and opens the home page in your browser at http://127.0.0.1:4173. Press **Play Game** to start. Keep the small "Helios Medley server" window open while you play; close it to stop the server. Node.js 22.12 or newer is needed for the desktop app and installer build (Electron 45). Browser play and the browser build also work on Node.js 18 or newer.

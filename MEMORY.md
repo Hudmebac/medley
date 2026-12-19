@@ -597,3 +597,10 @@ Running record of decisions and state for **Helios: Medley**. Newest entries at 
 - **Checks:** public link `curl -sIL https://github.com/Hudmebac/medley/releases/latest/download/Helios-Medley-Setup.exe` -> 200, `Content-Disposition: attachment; filename=Helios-Medley-Setup.exe`, Content-Length 113402792; downloaded file SHA-256 matches the local build. Packaged `release/win-unpacked/resources/app.asar` contains the latest strings ("Bandstand Jam" x5, "Moonlit Bandstand" x3, "sows empty plots" x1), same as built `dist/assets` JS. `HELIOS_DESKTOP_SMOKE=1 npx electron .` booted `app://helios/play.html`, WebGL 2.0, 1 title button, exit 0.
 - **Commit and push:** all working tree changes (game code, tests, docs, `desktop/`, `build/` icons, `download.html`, `tools/dist.mjs`, `tools/publish-installer.mjs`, `tools/env.mjs`) committed on `master` and pushed to `origin` (GitHub); Netlify builds the live site from GitHub.
 - Not checked: unit tests and full smoke were not rerun (unchanged since session 36: 149/149, smoke last 116/116 in session 29); installer wizard not clicked by hand; installer is unsigned; live Netlify deploy not opened after the push.
+
+## Session 38 — Site published on GitHub Pages (2026-12-19)
+
+- **Request:** "publish to github".
+- **Published:** `npm run build` (tsc 0 errors; vite build OK, dist play JS 1,264.67 kB / gzip 338.83, play CSS 53.06 kB, site CSS 23.23 kB). Built `dist/` copied to a temp folder, committed as an orphan `gh-pages` branch (`98fd235`) and pushed to `origin`. GitHub Pages serves `gh-pages` at `https://hudmebac.github.io/medley/` (Pages API: status `built`, `https_enforced: true`).
+- **Checks:** HEAD 200 on `/`, `/play.html`, `/lore.html`, `/download.html`, `/how-to.html`; `play.html` loads `assets/play-CA5lsHJq.js` (200, 1,264,665 bytes), the same file as local `dist/`. Temp folder deleted. `master` still has the source; the `gh-pages` branch has only the built site.
+- **Docs:** README Pages section now names the GitHub Pages URL and the `gh-pages` branch; this MEMORY entry. Not checked: game played in a browser on the Pages URL (HTTP checks only); Netlify site not checked.
