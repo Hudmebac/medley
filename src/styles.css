@@ -24,6 +24,7 @@
   --font-body: 'Nunito', 'Segoe UI', 'Trebuchet MS', system-ui, -apple-system, sans-serif;
   --hud-h: 64px;
   --nav-h: 78px;
+  --nav-lift: 0px;
   --scale: 1;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -134,7 +135,7 @@ button.chip:hover { background: rgba(255, 255, 255, 0.2); }
 .queued-badge { position: absolute; left: 12px; top: 108px; display: flex; flex-direction: column; gap: 6px; }
 
 /* ------------------------------------------------------------------ bottom navigation */
-.nav-dock { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 22px; background: var(--glass); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1.5px var(--line), 0 14px 34px rgba(0, 0, 0, 0.45); max-width: calc(100vw - 16px); overflow-x: auto; scrollbar-width: none; pointer-events: auto; }
+.nav-dock { position: absolute; left: 50%; bottom: calc(10px + var(--nav-lift)); transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 22px; background: var(--glass); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1.5px var(--line), 0 14px 34px rgba(0, 0, 0, 0.45); max-width: calc(100vw - 16px); overflow-x: auto; scrollbar-width: none; pointer-events: auto; }
 .nav-dock::-webkit-scrollbar { display: none; }
 .nav-btn { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 62px; height: 56px; padding: 0 8px; border-radius: 16px; color: var(--ink-dim); font-weight: 800; font-size: 0.68em; letter-spacing: 0.02em; transition: background 0.15s, color 0.15s, transform 0.1s; }
 .nav-btn .ni { font-size: 1.75em; line-height: 1.05; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35)); transition: transform 0.15s; }
@@ -424,7 +425,9 @@ input[type='range']::-moz-range-thumb { width: 20px; height: 20px; border: none;
   .queued-badge { top: 150px; }
 }
 @media (max-width: 760px) {
-  :root { --hud-h: 54px; --nav-h: 70px; }
+  :root { --hud-h: 54px; --nav-h: 70px; --nav-lift: 0px; }
+  /* Netlify adds a "Powered by Netlify" badge at the bottom right. On phones, lift the bottom UI above it. */
+  html:has(#nl-badge-frame) { --nav-lift: 66px; }
   .hud-top { padding: 7px 7px; gap: 5px; }
   .hud-pill { height: 36px; padding: 0 9px; font-size: 0.82em; border-radius: 12px; }
   .island-meta span { display: none; }
@@ -438,13 +441,13 @@ input[type='range']::-moz-range-thumb { width: 20px; height: 20px; border: none;
   .nav-dock { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 26px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 26px), transparent 100%); }
   .panel { top: auto; left: 0; right: 0; bottom: 0; width: 100%; height: 88vh; border-radius: 24px 24px 0 0; box-shadow: 0 -18px 50px rgba(0, 0, 0, 0.55), inset 0 1.5px 0 var(--line); animation: sheetUp 0.3s cubic-bezier(0.2, 0.9, 0.3, 1); }
   @keyframes sheetUp { from { transform: translateY(50px); opacity: 0; } to { transform: none; opacity: 1; } }
-  .panel-body { padding-bottom: calc(var(--nav-h) + 20px); }
-  .sheet { left: 8px; right: 8px; width: auto; bottom: calc(var(--nav-h) + 12px); max-height: min(78vh, calc(100vh - var(--nav-h) - 132px)); }
-  .tutorial-box { bottom: calc(var(--nav-h) + 10px); }
+  .panel-body { padding-bottom: calc(var(--nav-h) + 20px + var(--nav-lift)); }
+  .sheet { left: 8px; right: 8px; width: auto; bottom: calc(var(--nav-h) + 12px + var(--nav-lift)); max-height: min(78vh, calc(100vh - var(--nav-h) - 132px - var(--nav-lift))); }
+  .tutorial-box { bottom: calc(var(--nav-h) + 10px + var(--nav-lift)); }
   .sheet ~ .tutorial-box, body.has-sheet .tutorial-box { display: none; }
   .collect-float { top: 90px; left: 8px; }
   .queued-badge { top: 136px; left: 8px; }
-  .title-screen { padding-top: 4vh; }
+  .title-screen { padding-top: 4vh; padding-bottom: calc(3vh + var(--nav-lift)); }
   .title-sun { width: 78px; height: 78px; }
 }
 @media (max-width: 760px) and (min-height: 620px) { .panel { height: 82vh; } }

@@ -20,7 +20,7 @@ This list is honest. Items marked "not verified" are not known bugs. They are th
 
 ## Small bugs and annoyances
 
-10. **The mobile nav bar** now has 7 tabs and all 7 fit at 390 px wide. On very narrow screens (under about 340 px) the dock still scrolls sideways with an edge fade and keeps the active button in view.
+10. **The mobile nav bar** now has 7 tabs and all 7 fit at 390 px wide. On very narrow screens (under about 340 px) the dock still scrolls sideways with an edge fade and keeps the active button in view. When Netlify adds its "Powered by Netlify" badge iframe (`#nl-badge-frame`) at the bottom right, phones lift the bottom UI (nav dock, sheet, tutorial, panel padding, title screen footer) by 66 px so the badge does not cover it; the badge stays visible and the layout is unchanged where no badge is injected (GitHub Pages, desktop app).
 11. **Toasts can cover part of the top HUD for about 3.5 s.** On phones the top HUD is one row, so toasts sit below it. They can still overlap the now-playing bar or, on desktop, a panel header.
 12. **Panels redraw when their text changes** on a state tick (for example coin totals). Scroll position is kept. Hover or focus on a button can be lost if state changes at that moment. The nav bar and banner are cached to stop this. Panel buttons redraw only when their HTML really changed.
 13. **No fallback without WebGL.** If the browser has WebGL off, the game shows a short note on the boot card. There is no 2D mode.

@@ -544,6 +544,8 @@ code { font-family: 'Cascadia Mono', Consolas, 'Courier New', monospace; font-si
   .island-scene { transform: scale(0.92); transform-origin: center top; }
   .chorus-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .choice-grid { grid-template-columns: 1fr; }
+  /* Keep footer links clear of the Netlify badge at the bottom right. */
+  html:has(#nl-badge-frame) .site-foot { padding-bottom: 76px; }
 }
 @media (max-width: 640px) {
   body { font-size: 16px; }
