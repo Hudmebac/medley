@@ -277,8 +277,12 @@ for (const vp of VIEWPORTS) {
 
     const home = await context.newPage();
     await home.setViewport({ width: vp.width, height: vp.height, deviceScaleFactor: 1, isMobile: vp.coarse, hasTouch: vp.coarse });
-    await home.goto(`${BASE}index.html`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await home.goto(`${BASE}index.html`, { waitUntil: 'load', timeout: 30000 });
     await home.waitForSelector('.site-foot', { timeout: 15000 });
+    await home.waitForFunction(() => {
+      const f = document.querySelector('.site-foot');
+      return !!f && parseFloat(getComputedStyle(f).paddingBottom) > 0;
+    }, { timeout: 10000 });
     await ensureBadge(home);
     await sleep(250);
     const foot = await home.evaluate(() => {

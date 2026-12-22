@@ -156,7 +156,7 @@
 
 - **Short landscape toast:** on screens wider than 760 px and 560 px tall or less in landscape (for example 844x390), the top HUD pills are 34 px high, the now-playing bar is 30 px at top 44 px, and toasts sit at 82 px, below the HUD and now-playing bar and clear of the level pill and tutorial. Toasts on desktop and portrait tablets still sit at the top center (KNOWN_ISSUES item 11).
 - **Checks:** `node tools/badge-check.mjs` passed 61 / 61 checks (toast now checked against the top HUD, now-playing bar and tutorial); `node tools/smoke.mjs` passed 118 / 118 checks with 0 console errors (first full run since session 29); 158 / 158 unit tests; build OK. Toast screenshots at 844x390 and 667x375 viewed.
-- **Publish:** committed on `master` and pushed (Netlify rebuild), then `npm run publish:pages` updated `gh-pages`; both live sites checked for the new build (see MEMORY session 42).
+- **Publish:** committed as `da47e76` on `master` and pushed (Netlify rebuild), then `npm run publish:pages` published `gh-pages` as `0a1d1de`. Both live sites were checked serving the new assets: live Netlify passed 48 / 48 checks with the real badge and live GitHub Pages passed 61 / 61 with the simulated badge. The home-page stylesheet loading race in `tools/badge-check.mjs` was fixed and the rerun passed (see MEMORY session 42).
 
 ## Next — v1.0 "Full Chorus"
 
