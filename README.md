@@ -30,7 +30,12 @@ The site has four pages:
 
 The four pages outside the game share `src/site.css`. `vite.config.ts` builds all five pages as a multi-page site. Download buttons are inline with the page content (hero and choice cards), never fixed in the bottom-right corner where the hosting banner sits.
 
-The site is published on GitHub Pages: `https://hudmebac.github.io/medley/`. The built `dist/` folder is pushed to the `gh-pages` branch and GitHub Pages serves that branch. After site changes, run `npm run build` and push the new `dist/` contents to `gh-pages` again.
+The site is live in two places:
+
+- **Netlify:** `https://heliosmedley.netlify.app/` builds from the `master` branch on GitHub. Push `master` and Netlify rebuilds. Netlify adds its "Powered by Netlify" badge at the bottom right; the phone layout clears it.
+- **GitHub Pages:** `https://hudmebac.github.io/medley/` serves the built `dist/` folder from the `gh-pages` branch.
+
+After site changes, push `master` for Netlify. To update GitHub Pages, run `npm run publish:pages` (or `npm run publish:pages -- --dry-run` to preview the file changes). It builds the site, replaces the files on `gh-pages` with `dist/`, commits and pushes, then waits until `https://hudmebac.github.io/medley/` serves the new asset names.
 
 ## Quick start
 
@@ -54,8 +59,9 @@ Checks:
 
 ```bash
 npm run typecheck  # tsc --noEmit
-npm test           # vitest run (149 unit tests)
+npm test           # vitest run (158 unit tests)
 npm run smoke      # headless-Chrome playthrough; needs `npm run preview` running
+node tools/badge-check.mjs  # mobile badge, landscape and overlay layout check; needs `npm run preview` running
 ```
 
 The smoke test needs a local Chrome or Edge. Set `CHROME_PATH` if it is not in a standard location.
@@ -222,7 +228,7 @@ src/game/     pure rules (rules.ts), save/load (state.ts), orchestrator (game.ts
 src/ui/       DOM UI: HUD, panels, sheets, overlays, action handlers
 src/main.ts   boot and wiring
 tests/        vitest unit tests
-tools/        smoke.mjs headless playthrough, dist.mjs installer build, publish-installer.mjs GitHub upload, env.mjs, make-icon.mjs
+tools/        smoke.mjs headless playthrough, badge-check.mjs mobile badge layout check, publish-pages.mjs GitHub Pages publish, dist.mjs installer build, publish-installer.mjs GitHub upload, env.mjs, make-icon.mjs
 ```
 
 ## Save data

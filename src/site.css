@@ -530,7 +530,7 @@ strong { color: #fff6e0; }
 code { font-family: 'Cascadia Mono', Consolas, 'Courier New', monospace; font-size: 0.9em; color: #fff6e0; background: rgba(255, 255, 255, 0.1); padding: 1px 6px; border-radius: 6px; }
 .note-box { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1.5px var(--line); color: var(--ink-dim); font-size: 0.94em; }
 
-.site-foot { max-width: 900px; margin: 0 auto; padding: 12px 22px 30px; text-align: center; color: var(--ink-faint); font-size: 0.86em; }
+.site-foot { --safe-b: env(safe-area-inset-bottom, 0px); max-width: 900px; margin: 0 auto; padding: 12px 22px calc(30px + var(--safe-b)); text-align: center; color: var(--ink-faint); font-size: 0.86em; }
 .site-foot p { margin: 4px 0; }
 .site-foot a { color: var(--ink-dim); font-weight: 800; }
 
@@ -544,8 +544,10 @@ code { font-family: 'Cascadia Mono', Consolas, 'Courier New', monospace; font-si
   .island-scene { transform: scale(0.92); transform-origin: center top; }
   .chorus-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .choice-grid { grid-template-columns: 1fr; }
-  /* Keep footer links clear of the Netlify badge at the bottom right. */
-  html:has(#nl-badge-frame) .site-foot { padding-bottom: 76px; }
+}
+/* Keep footer text clear of the Netlify badge at the bottom right on phones, tablets and short landscape screens. */
+@media (max-width: 900px), (max-height: 560px) and (orientation: landscape) {
+  html:has(#nl-badge-frame) .site-foot { padding-bottom: calc(76px + var(--safe-b)); }
 }
 @media (max-width: 640px) {
   body { font-size: 16px; }
@@ -564,7 +566,7 @@ code { font-family: 'Cascadia Mono', Consolas, 'Courier New', monospace; font-si
   .chorus { padding: 14px 12px; }
   .chorus-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   .chorus-orb { width: 62px; height: 62px; }
-  .site-foot { padding: 10px 16px 24px; }
+  .site-foot { padding: 10px 16px calc(24px + var(--safe-b)); }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

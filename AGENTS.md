@@ -16,6 +16,8 @@ Browser game built with Vite 6, TypeScript 5 (strict), Three.js 0.170 and the We
 | Unit tests | `npm test` (or `npx vitest run`) |
 | Single test file | `npx vitest run tests/breeding.test.ts` |
 | Smoke test (needs preview server) | `npm run preview` then `npm run smoke` |
+| Mobile badge layout check (needs preview server) | `npm run preview` then `node tools/badge-check.mjs` |
+| Publish GitHub Pages | `npm run publish:pages` (or `npm run publish:pages -- --dry-run`) |
 | Desktop app from source | `npm run desktop` (builds, then `electron .`) |
 | Windows installer | `npm run dist` (site build + icon + NSIS setup; uploads to GitHub Releases when `GITHUB_TOKEN` or `GH_TOKEN` is set) |
 | Upload existing installer | `npm run release` (uploads `release/Helios-Medley-Setup-<version>.exe` to the `v<version>` GitHub Release) |
@@ -25,7 +27,7 @@ On Windows use Git Bash with POSIX syntax. Start servers on `127.0.0.1` only. Pu
 
 ## Architecture rules
 
-- **Pages:** the site is multi-page (`vite.config.ts` input). `index.html` is the static Home page (links to Lore, Play Game, Download and How Tos), `download.html`, `lore.html` and `how-to.html` are static pages styled by `src/site.css`, and `play.html` is the game shell (`src/main.ts` + `src/styles.css`). Keep `play.html` as the only page that loads the game. Download buttons stay inline in the page content, never fixed in the bottom-right corner (the Netlify banner sits there).
+- **Pages:** the site is multi-page (`vite.config.ts` input). `index.html` is the static Home page (links to Lore, Play Game, Download and How Tos), `download.html`, `lore.html` and `how-to.html` are static pages styled by `src/site.css`, and `play.html` is the game shell (`src/main.ts` + `src/styles.css`). Keep `play.html` as the only page that loads the game. Download buttons stay inline in the page content, never fixed in the bottom-right corner (the Netlify banner sits there). Bottom-of-screen game UI uses `var(--nav-lift)` and `var(--safe-b)`; `src/ui/badgeLift.ts` measures `#nl-badge-frame` and sets `--badge-h` (66 px CSS fallback). The live sites are Netlify (`https://heliosmedley.netlify.app/`, from `master`) and GitHub Pages (`https://hudmebac.github.io/medley/`, from `gh-pages` via `npm run publish:pages`).
 - **Desktop and installer:** `desktop/main.cjs` is the Electron shell (serves `dist/` over `app://helios/`; keep `contextIsolation`, `sandbox`, no Node in the page). `desktop/build-config.cjs` holds the NSIS options and signing switch; never commit certificates, `electron-builder.env`, tokens or `release/`. The installer link in `download.html` is the GitHub Release asset URL from `installerDownloadUrl()` in `tools/publish-installer.mjs` (`https://github.com/Hudmebac/medley/releases/latest/download/Helios-Medley-Setup.exe`); keep the asset name and the link in sync. The live site is built from GitHub, so the installer must be uploaded to the latest published release, not stored in the repo.
 - `src/core/` — shared contracts only (`types.ts`, `constants.ts`, `grid.ts`, `rng.ts`, `emitter.ts`, `services.ts`). No imports from `game`, `ui`, `render` or `audio`.
 - `src/data/` — pure content and pure content functions. No DOM, no Three.js, no Web Audio.
@@ -52,7 +54,7 @@ On Windows use Git Bash with POSIX syntax. Start servers on `127.0.0.1` only. Pu
 1. `npx tsc --noEmit` passes.
 2. `npx vitest run` passes (add or update tests for rules, breeding, state or audio changes).
 3. `npm run build` passes.
-4. For UI or gameplay flow changes: rebuild, run `npm run preview` + `npm run smoke`, and look at the new screenshots in the temp folder. Report what you actually observed.
+4. For UI or gameplay flow changes: rebuild, run `npm run preview` + `npm run smoke`, and look at the new screenshots in the temp folder. For bottom-of-screen or mobile layout changes, also run `node tools/badge-check.mjs` and look at its screenshots. Report what you actually observed.
 5. Update `MEMORY.md` and the relevant `docs/*.md` if behaviour, data or limits changed.
 
 ## Things not to do

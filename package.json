@@ -16,7 +16,8 @@
     "icon": "node tools/make-icon.mjs",
     "desktop": "npm run build && electron .",
     "dist": "node tools/dist.mjs",
-    "release": "node tools/publish-installer.mjs"
+    "release": "node tools/publish-installer.mjs",
+    "publish:pages": "node tools/publish-pages.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"

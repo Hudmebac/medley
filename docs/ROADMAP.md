@@ -144,13 +144,27 @@
 - **Cards:** every farm and kitchen card names its Farmhand with the full list of duties.
 - **Checks:** 149 / 149 unit tests (4 new job tests), 0 tsc errors, build OK; Puppeteer on built `dist/`: sow 3 plots, harvest 6 Sunberry (+6 coins) and replant, place a Melody Kitchen, start 2 Berry Tart, collect and start more until the crops run out, kitchen and farm card notes. Docs updated.
 
+## Done in the v1.0 cycle (2026-12-21, session 41) — Mobile badge clearance, landscape and publish tooling
+
+- **Measured badge lift:** `src/ui/badgeLift.ts` watches `#nl-badge-frame`, measures its real height (197x64 on Netlify) and sets `--badge-h`; CSS lifts the bottom UI on screens up to 900 px wide and short landscape screens, with a 66 px fallback before boot. The lift updates when the badge is added, resized (tested at 80 px) or removed.
+- **Phone bottom bar and overlays:** bottom offsets and overlay padding add `env(safe-area-inset-bottom)`; the sheet and dialogs use dynamic viewport height; discovery, welcome-back, confirm dialogs, panel content, sheets, tutorial and title footer were checked against the badge at six window sizes in Chrome emulation (61/61 checks).
+- **Landscape:** a compact title layout and compact tutorial/dialog styles for short landscape screens fix the title buttons and footer running off-screen (for example 844x390 and 667x375).
+- **Automation and docs:** new `tools/badge-check.mjs` permanent layout check, new `tools/publish-pages.mjs` (`npm run publish:pages`, with `--dry-run`) that builds, publishes `gh-pages` and waits for the live asset names, new unit tests (158 total in 14 files), README, KNOWN_ISSUES, TESTING, AGENTS and MEMORY updated. The live sites were not updated in this session; changes are uncommitted.
+- **Not changed:** real audio listening, real graphics/Safari testing and a long human balance play test still need a person. The short landscape toast overlap was fixed in session 42.
+
+## Done in the v1.0 cycle (2026-12-22, session 42) — Short landscape toast, full smoke run and deploy
+
+- **Short landscape toast:** on screens wider than 760 px and 560 px tall or less in landscape (for example 844x390), the top HUD pills are 34 px high, the now-playing bar is 30 px at top 44 px, and toasts sit at 82 px, below the HUD and now-playing bar and clear of the level pill and tutorial. Toasts on desktop and portrait tablets still sit at the top center (KNOWN_ISSUES item 11).
+- **Checks:** `node tools/badge-check.mjs` passed 61 / 61 checks (toast now checked against the top HUD, now-playing bar and tutorial); `node tools/smoke.mjs` passed 118 / 118 checks with 0 console errors (first full run since session 29); 158 / 158 unit tests; build OK. Toast screenshots at 844x390 and 667x375 viewed.
+- **Publish:** committed on `master` and pushed (Netlify rebuild), then `npm run publish:pages` updated `gh-pages`; both live sites checked for the new build (see MEMORY session 42).
+
 ## Next — v1.0 "Full Chorus"
 
 1. **Listen and tune audio** on real speakers and headphones: loudness across voices and themes, timing when the tab is in the background, iOS and Android audio start.
-2. **Test on real devices**: real graphics cards, Safari/iOS, Firefox, Edge and low-end Android. Adjust the quality levels and effects for weak devices.
+2. **Test on real devices**: real graphics cards, Safari/iOS, Firefox, Edge and low-end Android, plus the live Netlify badge and phone notch/home bar. Adjust the quality levels and effects for weak devices.
 3. **Human play test and balance**: early game (level 2 to 12), late island costs, breed timers, evolution essence and fragment rates, event point rates.
 4. **More play-test steps** for the systems not yet clicked through: evolution, kitchen meals, generators, Star Stall, event offers, nursery hatch, Circle gifts.
-5. **Small fixes**: toast overlap with the now-playing bar on phones.
+5. **Small fixes left**: on desktop and portrait tablets a toast sits at the top center and can cover part of the top HUD or now-playing bar for about 3.5 s.
 
 ## Later — v1.1 and more
 

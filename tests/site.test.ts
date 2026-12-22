@@ -66,4 +66,19 @@ describe('public site pages', () => {
       expect(read(name), name).not.toMatch(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
     }
   });
+
+  it('mobile layout clears the real Netlify badge size and the phone bottom bar', () => {
+    const game = read('src/styles.css');
+    expect(game).toContain('--safe-b: env(safe-area-inset-bottom, 0px)');
+    expect(game).toContain('--badge-h: 66px');
+    expect(game).toContain('html:has(#nl-badge-frame) { --nav-lift: var(--badge-h); }');
+    expect(game).toContain('(max-height: 560px) and (orientation: landscape)');
+    expect(game).toContain('padding-bottom: calc(var(--nav-h) + 20px + var(--nav-lift) + var(--safe-b))');
+    expect(game).toContain('(max-height: 560px) and (orientation: landscape) and (min-width: 761px)');
+    expect(game).toContain('.toast-root { top: 82px; width: min(420px, calc(100vw - 16px)); }');
+    const site = read('src/site.css');
+    expect(site).toContain('padding-bottom: calc(76px + var(--safe-b))');
+    const main = read('src/main.ts');
+    expect(main).toContain('initBadgeLift()');
+  });
 });

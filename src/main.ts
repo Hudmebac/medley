@@ -2,6 +2,7 @@ import { createMusicEngine } from './audio/engine';
 import { createRenderer } from './render/renderer';
 import { Game } from './game/game';
 import { Ui } from './ui/ui';
+import { initBadgeLift } from './ui/badgeLift';
 import type { MusicEngineLike, WorldRendererLike } from './core/services';
 
 declare global {
@@ -11,6 +12,7 @@ declare global {
 }
 
 async function boot(): Promise<void> {
+  initBadgeLift();
   const bootEl = document.getElementById('boot');
   const bootText = document.getElementById('boot-text');
   const canvas = document.getElementById('scene') as HTMLCanvasElement | null;
